@@ -1,6 +1,7 @@
 
 import React, { ReactNode } from 'react';
-import { LayoutDashboard } from 'lucide-react';
+import { APP_NAME } from '@/config/brand';
+import BriffyLogo from '@/components/brand/BriffyLogo';
 
 interface AuthLayoutProps {
     children: ReactNode;
@@ -10,7 +11,7 @@ interface AuthLayoutProps {
 
 const AuthLayout: React.FC<AuthLayoutProps> = ({ children, title, subtitle }) => {
     return (
-        <div className="min-h-screen bg-[#0a0a0f] text-slate-50 flex items-center justify-center p-4 relative overflow-hidden">
+        <div className="min-h-screen bg-[#141312] text-slate-50 flex items-center justify-center p-4 relative overflow-hidden">
             {/* Background Effects */}
             <div className="absolute top-0 left-0 w-full h-full overflow-hidden pointer-events-none z-0">
                 <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-purple-600/10 rounded-full blur-[120px]" />
@@ -20,13 +21,8 @@ const AuthLayout: React.FC<AuthLayoutProps> = ({ children, title, subtitle }) =>
 
             <div className="w-full max-w-md relative z-10 animate-reveal">
                 <div className="text-center mb-8">
-                    <div className="flex items-center justify-center gap-3 mb-4">
-                        <div className="w-10 h-10 bg-purple-600 rounded-xl flex items-center justify-center shadow-[0_0_20px_rgba(147,51,234,0.5)]">
-                            <LayoutDashboard size={22} className="text-white" />
-                        </div>
-                        <div className="flex flex-col items-start">
-                            <span className="text-2xl font-black tracking-tighter text-white leading-none">FRELLA<span className="text-[var(--primary-color)]">SYSTEM</span></span>
-                        </div>
+                    <div className="flex items-center justify-center mb-6">
+                        <BriffyLogo className="h-11 w-auto" title={APP_NAME} />
                     </div>
                     <h1 className="text-2xl font-bold text-white tracking-tight">{title}</h1>
                     <p className="text-sm text-slate-500 mt-2">{subtitle}</p>
@@ -37,9 +33,7 @@ const AuthLayout: React.FC<AuthLayoutProps> = ({ children, title, subtitle }) =>
                 </div>
 
                 <div className="mt-8 flex justify-center gap-6 text-[11px] font-bold text-slate-600 uppercase tracking-wide">
-                    <span className="hover:text-purple-400 transition-colors cursor-pointer text-purple-400/80">Frella System v2.6.0-SECURED</span>
-                    <span className="hover:text-purple-400 transition-colors cursor-pointer">Privacy</span>
-                    <span className="hover:text-purple-400 transition-colors cursor-pointer">Terms</span>
+                    <span className="text-purple-400/80">{APP_NAME}</span>
                 </div>
             </div>
         </div>

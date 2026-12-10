@@ -165,7 +165,7 @@ const CommandCenter: React.FC<CommandCenterProps> = ({
           <button onClick={onOpenTaskModal} className="min-h-[48px] bg-[var(--primary-color)] text-white rounded-2xl text-sm font-bold flex items-center justify-center gap-2 cursor-pointer active:scale-95 transition-transform">
             <Plus size={18} /> Demanda
           </button>
-          <button onClick={onOpenTransactionModal} className="min-h-[48px] bg-rose-600 text-white rounded-2xl text-sm font-bold flex items-center justify-center gap-2 cursor-pointer active:scale-95 transition-transform">
+          <button onClick={onOpenTransactionModal} className="min-h-[48px] bg-slate-800 border border-slate-700 text-slate-100 rounded-2xl text-sm font-bold flex items-center justify-center gap-2 cursor-pointer active:scale-95 transition-transform">
             <TrendingDown size={18} /> Despesa
           </button>
         </div>
@@ -205,7 +205,7 @@ const CommandCenter: React.FC<CommandCenterProps> = ({
           </div>
           <button
             onClick={onOpenTransactionModal}
-            className="w-full sm:w-auto bg-rose-600 hover:bg-rose-500 text-white px-6 py-3 rounded-xl font-black uppercase text-[11px] tracking-wide flex items-center justify-center gap-2 transition-all shadow-[0_4px_16px_rgba(244,63,94,0.3)] active:scale-95 cursor-pointer"
+            className="w-full sm:w-auto bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 px-6 py-3 rounded-xl font-black uppercase text-[11px] tracking-wide flex items-center justify-center gap-2 transition-all shadow-[0_4px_16px_rgba(244,63,94,0.3)] active:scale-95 cursor-pointer"
           >
             Lançar Despesa
           </button>

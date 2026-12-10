@@ -53,7 +53,7 @@ const PortfolioTab: React.FC<PortfolioTabProps> = ({ albums, stats, onUpdateAlbu
     <div className="p-4 md:p-8 space-y-8 animate-reveal pb-20">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl md:text-3xl font-bold text-white">Frella Portfolio System</h1>
+          <h1 className="text-2xl md:text-3xl font-bold text-white">Portfólio</h1>
           <p className="text-slate-400 text-sm">Gerencie sua vitrine pública e identidade visual</p>
         </div>
         <div className="flex gap-3">

@@ -1,5 +1,6 @@
 
 import React, { useState, useMemo } from 'react';
+import { APP_NAME } from '@/config/brand';
 import {
   Plus, Trash2, FileText, CheckCircle,
   Calculator, User, Package,
@@ -218,7 +219,7 @@ Qualquer dúvida, estou à disposição!
           <div className="flex items-center justify-between">
             <h2 className="text-lg sm:text-xl font-bold text-white flex items-center gap-2">
               <Calculator className="text-[var(--primary-color)]" size={20} />
-              Frella Smart Budget
+              Orçamentos
             </h2>
             <span className="text-[11px] sm:text-[11px] font-black text-slate-500 uppercase tracking-wide bg-slate-800 px-3 py-1 rounded-full border border-slate-700">
               v2.5
@@ -582,7 +583,7 @@ Qualquer dúvida, estou à disposição!
                 {stats.portfolioLogo ? (
                   <img src={stats.portfolioLogo} className="h-full max-w-[140px] object-contain" alt="Logo" />
                 ) : (
-                  <div className="text-xl font-black text-slate-900">FRELLA<span className="text-[var(--primary-color)]">SYSTEM</span></div>
+                  <div className="text-xl font-black text-slate-900">{stats.businessName || stats.name || APP_NAME}</div>
                 )}
               </div>
             </div>
@@ -665,7 +666,7 @@ Qualquer dúvida, estou à disposição!
 
             {/* PDF Footer */}
             <div className="pt-12 border-t border-slate-100 flex items-center justify-between">
-              <div className="text-[11px] font-black text-slate-300 uppercase tracking-wide">Frella Smart Budget Module</div>
+              <div className="text-[11px] font-black text-slate-300 uppercase tracking-wide">Orçamento gerado via {APP_NAME}</div>
               <div className="text-right">
                 <p className="text-[11px] font-black text-slate-400 uppercase mb-1">Chave PIX p/ Pagamento</p>
                 <p className="text-[11px] font-bold text-slate-800">{stats.pixKey || 'Solicitar ao profissional'}</p>

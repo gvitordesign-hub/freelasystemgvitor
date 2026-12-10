@@ -1,5 +1,6 @@
 
 import React, { useState, useMemo } from 'react';
+import { APP_NAME } from '@/config/brand';
 import {
     X,
     Download,
@@ -154,7 +155,7 @@ const FinancialReportModal: React.FC<FinancialReportModalProps> = ({
 
                     {/* Print Only Header */}
                     <div className="hidden print:block mb-8 border-b-2 border-slate-200 pb-4">
-                        <h1 className="text-3xl font-bold text-slate-900 mb-1">RELATÓRIO FINANCEIRO FRELLA SYSTEM</h1>
+                        <h1 className="text-3xl font-bold text-slate-900 mb-1">RELATÓRIO FINANCEIRO</h1>
                         <p className="text-slate-500 text-sm">Período: {new Date(startDate).toLocaleDateString()} até {new Date(endDate).toLocaleDateString()}</p>
                     </div>
 
@@ -312,7 +313,7 @@ const FinancialReportModal: React.FC<FinancialReportModalProps> = ({
 
                     {/* Footer / Notes Only on Print */}
                     <div className="hidden print:block pt-12 border-t border-slate-200 text-[11px] text-slate-400 italic">
-                        Documento gerado automaticamente pelo sistema FRELLA SYSTEM em {new Date().toLocaleString()}.
+                        Documento gerado automaticamente pelo {APP_NAME} em {new Date().toLocaleString()}.
                     </div>
 
                 </div>

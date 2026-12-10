@@ -164,7 +164,7 @@ const FreelancerCalculator: React.FC<FreelancerCalculatorProps> = ({ stats, onUp
   };
 
   return (
-    <div className="bg-[#0f172a] border border-white/10 rounded-3xl overflow-hidden relative shadow-2xl shadow-emerald-500/10">
+    <div className="bg-[#1E1C1A] border border-white/10 rounded-3xl overflow-hidden relative shadow-2xl shadow-emerald-500/10">
       {/* Background glow effects */}
       <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-emerald-400 to-purple-500" />
       <div className="absolute top-1/4 -left-32 w-64 h-64 bg-emerald-500/20 blur-[100px] rounded-full pointer-events-none" />

@@ -157,6 +157,8 @@ export interface UserStats {
   portfolioCategories?: string[];
   socialLinks?: SocialLink[];
   overdueAlertDays?: number; // dias para alertar inadimplência (padrão 30)
+  businessName?: string; // marca da conta: aparece em notas, orçamentos e relatórios
+  onboardedAt?: string | null; // quando terminou os primeiros passos
 }
 
 export interface AppState {
@@ -170,4 +172,14 @@ export interface AppState {
   invoices: Invoice[];
   reminders: Reminder[];
   holidays: Holiday[];
+}
+
+export interface AccountPlan {
+  planId: string;
+  planName: string;
+  status: 'active' | 'trialing' | 'past_due' | 'canceled';
+  trialEndsAt?: string | null;
+  storageMb: number;
+  maxPortfolioProjects: number;
+  aiRequestsMonth: number;
 }

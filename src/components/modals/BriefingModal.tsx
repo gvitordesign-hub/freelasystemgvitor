@@ -1,6 +1,7 @@
 
 
 import React, { useState, useEffect } from 'react';
+import { APP_NAME } from '@/config/brand';
 import { DollarSign, ListTodo, ShieldCheck, ArrowRight, X, Plus, TrendingDown } from 'lucide-react';
 import { Task, Transaction } from '../../types';
 
@@ -132,7 +133,7 @@ const BriefingModal: React.FC<BriefingModalProps> = ({ userName, criticalTasks, 
                      onClick={() => onStart()}
                      className="w-full sm:w-auto bg-white text-slate-950 px-8 py-4 rounded-2xl font-black uppercase text-xs tracking-wide flex items-center justify-center gap-3 hover:scale-105 active:scale-95 transition-all shadow-xl"
                   >
-                     Acessar Frella <ArrowRight size={18} />
+                     Acessar {APP_NAME} <ArrowRight size={18} />
                   </button>
                </div>
             </div>

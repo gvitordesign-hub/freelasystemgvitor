@@ -1,4 +1,6 @@
 import React from 'react';
+import { APP_NAME } from '@/config/brand';
+import BriffyLogo from '@/components/brand/BriffyLogo';
 import { LayoutDashboard, Users, DollarSign, Trophy, Settings, X, ChevronLeft, ChevronRight, Calculator } from 'lucide-react';
 import { DashboardTab } from './types';
 
@@ -58,15 +60,9 @@ const Sidebar: React.FC<SidebarProps> = ({ activeTab, isSidebarOpen, isMobileMen
       <aside className={`fixed inset-y-0 left-0 z-50 transform ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'} lg:relative lg:translate-x-0 lg:flex ${isSidebarOpen ? 'w-64' : 'w-20'} bg-slate-950/95 backdrop-blur-2xl border-r border-slate-800/80 transition-all duration-300 flex flex-col print:hidden shadow-[4px_0_24px_rgba(0,0,0,0.5)] h-screen-dvh`}>
         <div className="p-5 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 bg-gradient-to-br from-[var(--primary-color)] to-[var(--primary-color)]/80 rounded-xl flex items-center justify-center neon-shadow-primary shrink-0 transition-all duration-300 hover:scale-105">
-              <LayoutDashboard size={18} className="text-white drop-shadow-sm" />
-            </div>
-            {isSidebarOpen && (
-              <div className="flex flex-col">
-                <span className="text-xl font-black tracking-tighter text-white leading-none">FRELLA</span>
-                <span className="text-[11px] font-black tracking-wide text-[var(--primary-color)] mt-0.5 opacity-90">SYSTEM</span>
-              </div>
-            )}
+            {isSidebarOpen
+              ? <BriffyLogo className="h-9 w-auto" title={APP_NAME} />
+              : <BriffyLogo symbolOnly className="h-9 w-9 shrink-0" title={APP_NAME} />}
           </div>
           {isMobileMenuOpen && (
             <button 

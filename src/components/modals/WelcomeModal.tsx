@@ -54,7 +54,7 @@ const WelcomeModal: React.FC<WelcomeModalProps> = ({ onClose }) => {
                     </h1>
 
                     <div className="flex items-center gap-2 text-slate-500 mt-4 mb-10 animate-reveal delay-200">
-                        <div className="w-2 h-2 bg-emerald-500 rounded-full shadow-[0_0_10px_#10b981]"></div>
+                        <div className="w-2 h-2 bg-emerald-500 rounded-full "></div>
                         <span className="text-[11px] md:text-xs font-black tracking-wide uppercase">
                             Tudo pronto para começar
                         </span>

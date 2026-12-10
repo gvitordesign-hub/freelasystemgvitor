@@ -1,5 +1,6 @@
 
 import React, { useState, useEffect } from 'react';
+import { APP_NAME } from '@/config/brand';
 import { ChevronLeft, MessageCircle, ExternalLink, Play, X, ZoomIn, Instagram, Link2 } from 'lucide-react';
 import { UserStats, Album, PortfolioAsset } from '../../types';
 
@@ -71,7 +72,7 @@ const PublicPortfolioView: React.FC<PublicPortfolioViewProps> = ({ stats, albums
           {stats.portfolioLogo ? (
             <img src={stats.portfolioLogo} className="h-full object-contain max-w-[200px]" alt="Brand Logo" />
           ) : (
-            <span className="text-2xl font-black tracking-tighter">GVITOR DESIGN</span>
+            <span className="text-2xl font-black tracking-tighter">{stats.businessName || stats.name || APP_NAME}</span>
           )}
         </div>
 

@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { APP_NAME } from '@/config/brand';
 import { X, Copy, Check, DollarSign, FileText, Share2, CreditCard, PenLine, ChevronRight, ChevronLeft, Archive, CheckCircle2, LayoutPanelLeft, ListFilter, MessageCircle, Trash2, ExternalLink, Printer, Clock } from 'lucide-react';
 import { Client, Task, Invoice, Transaction } from '../../types';
 import ReceiptModal, { ReceiptResult } from './ReceiptModal';
@@ -15,6 +16,7 @@ interface ProjectNoteModalProps {
    onAddAbatement: (invoice: Invoice, amount: number, date: string, method: string) => void;
    onDeleteAbatement: (id: string) => void;
    pixKey: string;
+  businessName?: string; // marca da conta, no cabeçalho do PDF
    onUpdateInvoice: (invoice: Invoice, opts?: { method?: string }) => void;
    onDeleteInvoice: (id: string) => void;
    onUpdatePix: (pix: string) => void;
@@ -65,6 +67,7 @@ const ProjectNoteModal: React.FC<ProjectNoteModalProps> = ({
    onAddAbatement,
    onDeleteAbatement,
    pixKey,
+   businessName,
    onUpdateInvoice, 
    onDeleteInvoice, 
    onUpdatePix, 
@@ -379,7 +382,7 @@ ${(localNotes || currentInvoice.notes) ? `\n📝 *Observações:* _${localNotes 
             {/* Sidebar: Lista de Notas */}
             <div className={`w-full md:w-80 bg-slate-950/70 border-r border-slate-800 p-4 sm:p-6 flex flex-col gap-4 sm:gap-6 ${mobileView === 'list' ? 'flex flex-1' : 'hidden md:flex'}`}>
                <div className="flex items-center justify-between">
-                  <h3 className="text-[11px] font-black text-slate-400 uppercase tracking-wide">Faturamento Frella</h3>
+                  <h3 className="text-[11px] font-black text-slate-400 uppercase tracking-wide">Faturamento</h3>
                   <button onClick={onClose} className="md:hidden text-slate-500 hover:text-white p-1.5 rounded-lg hover:bg-slate-800" aria-label="Fechar"><X size={20} /></button>
                </div>
 
@@ -835,7 +838,7 @@ ${(localNotes || currentInvoice.notes) ? `\n📝 *Observações:* _${localNotes 
          <div id="printable-area" className="hidden print:block text-slate-900 bg-white font-sans">
             <div className="flex justify-between items-start border-b-2 border-slate-900 pb-6 mb-6">
                <div>
-                  <h1 className="text-2xl font-black tracking-wider text-slate-900">FRELLA SYSTEM</h1>
+                  <h1 className="text-2xl font-black tracking-wider text-slate-900 uppercase">{businessName || APP_NAME}</h1>
                   <p className="text-xs text-slate-500 uppercase font-bold mt-1">Comprovante de Prestação de Serviços</p>
                </div>
                <div className="text-right">
@@ -932,7 +935,7 @@ ${(localNotes || currentInvoice.notes) ? `\n📝 *Observações:* _${localNotes 
             </div>
 
             <div className="mt-12 pt-4 border-t border-slate-200 text-center text-[11px] text-slate-400">
-               Documento emitido eletronicamente via FRELLA SYSTEM. Qualquer dúvida entre em contato com o prestador responsável.
+               Documento emitido eletronicamente via {APP_NAME}. Qualquer dúvida entre em contato com o prestador responsável.
             </div>
          </div>
       </div>

@@ -17,11 +17,11 @@
   @keyframes pulseGlow {
     0%, 100% {
       opacity: 0.8;
-      filter: drop-shadow(0 0 12px var(--primary-shadow));
+      filter: none;
     }
     50% {
       opacity: 1;
-      filter: drop-shadow(0 0 20px var(--primary-shadow));
+      filter: none;
     }
   }
 
@@ -95,26 +95,26 @@
   .delay-600 { animation-delay: 480ms; }
   .delay-700 { animation-delay: 560ms; }
 
+  /* Antes era fonte de código; no Briffy os números usam IBM Plex Sans tabular */
   .cyber-font {
-    font-family: 'JetBrains Mono', monospace;
-    letter-spacing: -0.03em;
+    font-family: "IBM Plex Sans", system-ui, sans-serif;
+    letter-spacing: 0;
     font-feature-settings: "tnum" 1, "zero" 1;
   }
 
+  /* Briffy: sem brilho neon (classes mantidas para não quebrar telas antigas) */
   .neon-text {
-    text-shadow: 0 0 12px var(--primary-color), 0 0 24px var(--primary-color);
+    text-shadow: none;
   }
 
   .neon-shadow-primary {
-    box-shadow: 0 0 20px var(--primary-shadow), inset 0 1px 0 0 rgba(255, 255, 255, 0.1);
+    box-shadow: none;
   }
 
   /* Glassmorphic Layering & Surfaces (Impeccable System) */
   .surface-card {
-    background: rgba(15, 23, 42, 0.75);
-    backdrop-filter: blur(16px);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37), inset 0 1px 0 0 rgba(255, 255, 255, 0.06);
+    background: #1E1C1A;
+    border: 1px solid #35312D;
   }
 
   .surface-card-hover {
@@ -122,9 +122,7 @@
   }
 
   .surface-card-hover:hover {
-    transform: translateY(-2px);
-    border-color: rgba(255, 255, 255, 0.16);
-    box-shadow: 0 14px 40px 0 rgba(0, 0, 0, 0.48), inset 0 1px 0 0 rgba(255, 255, 255, 0.1);
+    border-color: #5C5852;
   }
 
   /* Safe Area Inset Helpers for Mobile */
@@ -175,19 +173,18 @@ html, body {
 }
 
 ::-webkit-scrollbar-track {
-  background: #020617;
+  background: #141312;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #1e293b;
+  background: #35312D;
   border-radius: 9999px;
-  border: 2px solid #020617;
+  border: 2px solid #141312;
   transition: all 0.2s ease-in-out;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--primary-color, #10b981);
-  box-shadow: 0 0 8px var(--primary-color, #10b981);
+  background: #5C5852;
 }
 
 /* Specific class .custom-scrollbar */
@@ -197,20 +194,19 @@ html, body {
 }
 
 .custom-scrollbar::-webkit-scrollbar-track {
-  background: rgba(15, 23, 42, 0.4);
+  background: rgba(20, 19, 18, 0.4);
   border-radius: 9999px;
 }
 
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.25);
+  background: rgba(163, 157, 147, 0.3);
   border-radius: 9999px;
-  border: 1px solid rgba(15, 23, 42, 0.2);
+  border: 1px solid rgba(20, 19, 18, 0.2);
   transition: all 0.2s ease-in-out;
 }
 
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: var(--primary-color, #10b981);
-  box-shadow: 0 0 6px var(--primary-color, #10b981);
+  background: #5C5852;
 }
 
 /* Hide scrollbar for Chrome, Safari and Opera */
@@ -272,4 +268,68 @@ body { font-variant-numeric: tabular-nums; }
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+
+/* =================================================================
+   Identidade Visual Briffy (Manual v1.0)
+   Regras globais que aposentam o visual antigo (neon, vidro, degradê)
+   sem precisar reescrever cada tela.
+   ================================================================= */
+:root {
+  --bg: #141312;
+  --surface: #1E1C1A;
+  --subtle: #272421;
+  --border: #35312D;
+  --text: #F3F0EA;
+  --text-muted: #A39D93;
+}
+
+html, body {
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-variant-numeric: tabular-nums; /* valores em R$ sempre alinhados */
+}
+
+h1, h2, h3, .font-display {
+  font-family: "Bricolage Grotesque", "IBM Plex Sans", system-ui, sans-serif;
+  letter-spacing: -0.02em;
+}
+
+/* Sem brilhos nem sombras difusas personalizadas (a separação vem das bordas de 1 px) */
+[class*="shadow-[0_"], [class*="shadow-[inset"], [class*="shadow-[4px"] {
+  box-shadow: none !important;
+}
+
+/* Sem manchas desfocadas de fundo */
+[class^="blur-"], [class*=" blur-"] {
+  display: none !important;
+}
+
+/* Cor chapada: degradês decorativos viram a cor inicial
+   (to-t/to-b ficam: são as sombras de leitura sobre fotos) */
+.bg-gradient-to-r, .bg-gradient-to-l, .bg-gradient-to-br, .bg-gradient-to-tr, .bg-gradient-to-bl, .bg-gradient-to-tl {
+  background-image: linear-gradient(var(--tw-gradient-from, transparent), var(--tw-gradient-from, transparent)) !important;
+}
+
+/* Cantos contidos (6-8 px nos componentes, no máximo 10 px) */
+[class*="rounded-[1"], [class*="rounded-[2"], [class*="rounded-[3"] {
+  border-radius: 10px !important;
+}
+
+/* Rótulos em formato de frase: sem CAIXA ALTA espaçada */
+.uppercase[class*="tracking-"] {
+  text-transform: none;
+  letter-spacing: 0.005em;
+}
+
+::selection {
+  background: #C84628;
+  color: #FFFFFF;
+}
+
+:focus-visible {
+  outline: 2px solid #FAD3C9;
+  outline-offset: 2px;
 }
