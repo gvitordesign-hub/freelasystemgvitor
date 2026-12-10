@@ -71,7 +71,7 @@ const Login: React.FC = () => {
                 <div className="space-y-1">
                     <div className="flex justify-between items-center ml-1">
                         <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wide">Senha</label>
-                        <a href="#" className="text-[11px] text-purple-400 hover:text-purple-300 transition-colors">Esqueceu a senha?</a>
+                        <Link to="/esqueci-senha" className="text-[11px] text-purple-400 hover:text-purple-300 transition-colors">Esqueceu a senha?</Link>
                     </div>
                     <div className="relative group">
                         <Lock className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 group-focus-within:text-purple-400 transition-colors" size={18} />
@@ -116,26 +116,11 @@ const Login: React.FC = () => {
                     )}
                 </button>
 
-                <div className="relative py-4">
-                    <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-slate-800"></div></div>
-                    <div className="relative flex justify-center text-[11px] uppercase tracking-wide"><span className="bg-[#0f1115] px-2 text-slate-500">Acesso Rápido</span></div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                    <button type="button" className="bg-slate-800/50 hover:bg-slate-800 border border-slate-700/50 hover:border-slate-600 rounded-xl py-2.5 flex items-center justify-center gap-2 transition-all group">
-                        <div className="w-4 h-4 bg-white rounded-sm"></div>
-                        <span className="text-xs font-medium text-slate-300 group-hover:text-white">Google</span>
-                    </button>
-                    <button type="button" className="bg-slate-800/50 hover:bg-slate-800 border border-slate-700/50 hover:border-slate-600 rounded-xl py-2.5 flex items-center justify-center gap-2 transition-all group">
-                        <div className="w-4 h-4 bg-[#0077b5] rounded-sm flex items-center justify-center text-[11px] font-bold text-white">in</div>
-                        <span className="text-xs font-medium text-slate-300 group-hover:text-white">LinkedIn</span>
-                    </button>
-                </div>
             </form>
 
             <div className="mt-8 text-center">
                 <p className="text-xs text-slate-500">
-                    Não tem uma conta? <Link to="/register" className="text-purple-400 font-bold hover:text-purple-300 transition-colors">Solicitar acesso</Link>
+                    Não tem uma conta? <Link to="/register" className="text-purple-400 font-bold hover:text-purple-300 transition-colors">Criar conta</Link>
                 </p>
             </div>
         </AuthLayout>

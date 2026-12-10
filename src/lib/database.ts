@@ -1,7 +1,7 @@
 
 import { supabase } from './supabase';
 import { getLocalDateString } from '../utils/dateUtils';
-import { Client, Task, Transaction, Album, Service, Budget, Invoice, Reminder, UserStats, AppState, Holiday } from '../types';
+import { Client, Task, Transaction, Album, Service, Budget, Invoice, Reminder, UserStats, AppState, Holiday, AccountPlan } from '../types';
 
 const getUserId = async () => {
     const { data: { user } } = await supabase.auth.getUser();
@@ -390,6 +390,49 @@ export const db = {
         }
     },
 
+    // Plano da conta (somente leitura: quem altera é o dono do sistema)
+    account: {
+        async plan(): Promise<AccountPlan | null> {
+            const userId = await getUserId();
+            const { data, error } = await supabase.from('account_plans')
+                .select('plan_id, status, trial_ends_at, plans(name, storage_mb, max_portfolio_projects, ai_requests_month)')
+                .eq('user_id', userId)
+                .maybeSingle();
+            if (error) throw error;
+            if (!data) return null;
+            const plan: any = Array.isArray((data as any).plans) ? (data as any).plans[0] : (data as any).plans;
+            return {
+                planId: data.plan_id,
+                planName: plan?.name ?? data.plan_id,
+                status: data.status,
+                trialEndsAt: data.trial_ends_at,
+                storageMb: plan?.storage_mb ?? 0,
+                maxPortfolioProjects: plan?.max_portfolio_projects ?? 0,
+                aiRequestsMonth: plan?.ai_requests_month ?? 0,
+            };
+        },
+
+        // Cópia de todos os dados da conta (LGPD). O RLS garante que só vêm os do próprio usuário.
+        async exportData(): Promise<Record<string, unknown>> {
+            const userId = await getUserId();
+            const tables = ['user_settings', 'account_plans', 'clients', 'services', 'tasks', 'invoices',
+                'transactions', 'budgets', 'reminders', 'holidays', 'albums', 'portfolio_assets'];
+            const result: Record<string, unknown> = { exported_at: new Date().toISOString(), user_id: userId };
+            for (const table of tables) {
+                const { data, error } = await supabase.from(table).select('*').eq('user_id', userId);
+                if (error) throw error;
+                result[table] = data ?? [];
+            }
+            return result;
+        },
+
+        // Apaga a conta e todos os dados dela. Sem volta. A conta "Dono" é recusada pelo banco.
+        async deleteMine(): Promise<void> {
+            const { error } = await supabase.rpc('delete_my_account');
+            if (error) throw error;
+        }
+    },
+
     // User Settings (Stats)
     settings: {
         async get() {
@@ -418,7 +461,9 @@ export const db = {
                 instagramLink: data.instagram_link,
                 portfolioCategories: data.portfolio_categories,
                 socialLinks: data.social_links,
-                overdueAlertDays: data.overdue_alert_days
+                overdueAlertDays: data.overdue_alert_days,
+                businessName: data.business_name,
+                onboardedAt: data.onboarded_at
             } as UserStats;
         },
         async update(stats: Partial<UserStats>) {
@@ -440,7 +485,9 @@ export const db = {
                 instagramLink: 'instagram_link',
                 portfolioCategories: 'portfolio_categories',
                 socialLinks: 'social_links',
-                overdueAlertDays: 'overdue_alert_days'
+                overdueAlertDays: 'overdue_alert_days',
+                businessName: 'business_name',
+                onboardedAt: 'onboarded_at'
             };
 
             Object.keys(mapping).forEach(key => {

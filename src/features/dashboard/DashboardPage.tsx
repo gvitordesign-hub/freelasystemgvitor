@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from 'react';
+import { APP_NAME } from '@/config/brand';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { useToast, errorMessage } from '@/context/ToastContext';
@@ -27,6 +28,7 @@ const QuickTaskModal = lazy(() => import('@/components/modals/QuickTaskModal'));
 const PaymentModal = lazy(() => import('@/components/modals/PaymentModal'));
 const ProjectNoteModal = lazy(() => import('@/components/modals/ProjectNoteModal'));
 const BriefingModal = lazy(() => import('@/components/modals/BriefingModal'));
+const OnboardingModal = lazy(() => import('@/components/modals/OnboardingModal'));
 const TransactionModal = lazy(() => import('@/components/modals/TransactionModal'));
 
 // Cada aba tem seu endereço: atualizar a página (F5) mantém a tela e os links funcionam
@@ -57,6 +59,8 @@ const DashboardPage: React.FC = () => {
   const [isPublicView, setIsPublicView] = useState(false);
   const [state, setState] = useState<AppState>(INITIAL_STATE);
   const [isInitialLoading, setIsInitialLoading] = useState(true);
+  // Só decide sobre os primeiros passos quando as configurações realmente chegaram do banco
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [syncStatus, setSyncStatus] = useState<'synced' | 'syncing' | 'error'>('syncing');
   const [lastSyncTime, setLastSyncTime] = useState<Date | null>(null);
 
@@ -116,6 +120,7 @@ const DashboardPage: React.FC = () => {
         stats: statsRes.status === 'fulfilled' && statsRes.value ? statsRes.value : (prev.stats || INITIAL_STATE.stats),
         holidays: holidaysRes.status === 'fulfilled' ? holidaysRes.value : prev.holidays
       }));
+      if (statsRes.status === 'fulfilled') setSettingsLoaded(true);
       setSyncStatus(failed.length > 0 ? 'error' : 'synced');
       if (failed.length === 0) setLastSyncTime(new Date());
     } catch (error) {
@@ -282,23 +287,35 @@ const DashboardPage: React.FC = () => {
     return state.transactions.filter(t => t.status === 'Pendente' && t.type === 'Saída');
   }, [state.transactions]);
 
+  // Conta nova (ou que ainda não preencheu a marca): mostra os primeiros passos
+  const [onboardingSkipped, setOnboardingSkipped] = useState(false);
+  const needsOnboarding = settingsLoaded && !state.stats.onboardedAt && !onboardingSkipped;
+
+  const handleFinishOnboarding = useCallback(async (data: Partial<UserStats>) => {
+    // Hoje já começou com os primeiros passos: não abre o resumo do dia em seguida
+    const payload = { ...data, lastBriefingDate: getLocalDateString() };
+    await db.settings.update(payload); // erro sobe para o modal mostrar
+    setState(prev => ({ ...prev, stats: { ...prev.stats, ...payload } }));
+  }, []);
+
   // Briefing Daily Trigger
   useEffect(() => {
     // Só decide depois de carregar os dados: com os valores padrão a data nunca bate e o resumo abria sempre
-    if (isInitialLoading) return;
+    if (isInitialLoading || needsOnboarding) return;
     const today = getLocalDateString();
     if (state.stats.lastBriefingDate !== today) {
       setShowBriefing(true);
     }
-  }, [isInitialLoading, state.stats.lastBriefingDate]);
+  }, [isInitialLoading, needsOnboarding, state.stats.lastBriefingDate]);
 
   useEffect(() => {
     const root = document.documentElement;
+    // Cores do Manual Briffy (cor chapada, sem brilho). "purple" é a chave antiga do terracota.
     const colors = {
-      purple: { primary: '#a855f7', shadow: 'rgba(168, 85, 247, 0.4)' },
-      emerald: { primary: '#10b981', shadow: 'rgba(16, 185, 129, 0.4)' },
-      cyan: { primary: '#06b6d4', shadow: 'rgba(6, 182, 212, 0.4)' },
-      rose: { primary: '#f43f5e', shadow: 'rgba(244, 63, 94, 0.4)' }
+      purple: { primary: '#C84628', shadow: 'transparent' },
+      emerald: { primary: '#2F7F45', shadow: 'transparent' },
+      cyan: { primary: '#43657A', shadow: 'transparent' },
+      rose: { primary: '#C2302A', shadow: 'transparent' }
     };
     const theme = colors[state.stats.themeColor] || colors.purple;
     root.style.setProperty('--primary-color', theme.primary);
@@ -367,7 +384,7 @@ const DashboardPage: React.FC = () => {
           setActiveAlert(reminder);
           // Optional: Browser notification
           if (Notification.permission === 'granted') {
-            new Notification('Lembrete FRELLA SYSTEM', { body: reminder.text });
+            new Notification(`Lembrete ${APP_NAME}`, { body: reminder.text });
           }
         }
       });
@@ -989,7 +1006,7 @@ const DashboardPage: React.FC = () => {
   }, [setActiveTab]);
 
   // Atalhos de teclado (desativados ao digitar ou com algum modal aberto)
-  const anyModalOpen = isTaskModalOpen || isQuickTaskModalOpen || isTransactionModalOpen || !!pendingPaymentTask || !!selectedClientForInvoice || showBriefing;
+  const anyModalOpen = isTaskModalOpen || isQuickTaskModalOpen || isTransactionModalOpen || !!pendingPaymentTask || !!selectedClientForInvoice || showBriefing || needsOnboarding;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || anyModalOpen) return;
@@ -1198,6 +1215,9 @@ const DashboardPage: React.FC = () => {
       </main>
 
       {/* Modals & Overlays */}
+      {needsOnboarding && (
+        <OnboardingModal stats={state.stats} accountName={user?.name} onFinish={handleFinishOnboarding} onSkip={() => setOnboardingSkipped(true)} />
+      )}
       {
         showBriefing && (
           <BriefingModal
@@ -1252,6 +1272,7 @@ const DashboardPage: React.FC = () => {
           onAddAbatement={addAbatement}
           onDeleteAbatement={deleteTransaction}
           pixKey={state.stats.pixKey || ''}
+          businessName={state.stats.businessName || state.stats.name}
           onUpdateInvoice={updateInvoice}
           onDeleteInvoice={deleteInvoice}
           onUpdatePix={(pix) => updateStats({ pixKey: pix })}

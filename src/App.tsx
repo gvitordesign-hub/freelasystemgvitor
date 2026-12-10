@@ -4,6 +4,9 @@ import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { ToastProvider } from '@/context/ToastContext';
 import Dashboard from '@/features/dashboard/DashboardPage';
 import Login from '@/features/auth/Login';
+import Register from '@/features/auth/Register';
+import ForgotPassword from '@/features/auth/ForgotPassword';
+import ResetPassword from '@/features/auth/ResetPassword';
 import ErrorBoundary from '@/components/common/ErrorBoundary';
 import SystemLoader from '@/components/common/SystemLoader';
 import UpdateWatcher from '@/components/common/UpdateWatcher';
@@ -30,6 +33,13 @@ const LoginRoute: React.FC = () => {
   return user ? <Navigate to="/dashboard" replace /> : <Login />;
 };
 
+// Cadastro e "esqueci a senha": quem já está logado vai direto ao painel
+const PublicOnlyRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { user, isLoading } = useAuth();
+  if (isLoading) return <SystemLoader message="Carregando..." />;
+  return user ? <Navigate to="/dashboard" replace /> : <>{children}</>;
+};
+
 const App: React.FC = () => {
   return (
     <ErrorBoundary>
@@ -40,7 +50,10 @@ const App: React.FC = () => {
           <Routes>
             {/* Authentication Routes */}
             <Route path="/login" element={<LoginRoute />} />
-            <Route path="/register" element={<Navigate to="/login" replace />} />
+            <Route path="/register" element={<PublicOnlyRoute><Register /></PublicOnlyRoute>} />
+            <Route path="/cadastro" element={<PublicOnlyRoute><Register /></PublicOnlyRoute>} />
+            <Route path="/esqueci-senha" element={<PublicOnlyRoute><ForgotPassword /></PublicOnlyRoute>} />
+            <Route path="/redefinir-senha" element={<ResetPassword />} />
             
             {/* Private Core Application Routes */}
             <Route path="/" element={<Navigate to="/dashboard" replace />} />
