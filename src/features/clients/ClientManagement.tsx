@@ -321,7 +321,7 @@ const ClientManagement: React.FC<ClientManagementProps> = ({
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-300">
           <form 
             onSubmit={handleSubmit} 
-            className="w-full max-w-2xl bg-slate-900/98 backdrop-blur-2xl border border-slate-800 p-5 sm:p-8 md:p-10 rounded-3xl shadow-2xl animate-reveal relative max-h-[92dvh] overflow-y-auto custom-scrollbar"
+            className="w-full max-w-2xl bg-slate-900 backdrop-blur-2xl border border-slate-800 p-5 sm:p-8 md:p-10 rounded-3xl shadow-2xl animate-reveal relative max-h-[92dvh] overflow-y-auto custom-scrollbar"
           >
             <button 
               type="button" 

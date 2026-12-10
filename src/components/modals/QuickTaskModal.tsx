@@ -286,7 +286,7 @@ const QuickTaskModal: React.FC<QuickTaskModalProps> = ({
 
                 {/* Dropdown Popover */}
                 {isClientDropdownOpen && (
-                  <div className="absolute left-0 right-0 top-full mt-2 bg-slate-900/98 backdrop-blur-2xl border border-slate-700/80 rounded-2xl shadow-2xl z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+                  <div className="absolute left-0 right-0 top-full mt-2 bg-slate-900 backdrop-blur-2xl border border-slate-700/80 rounded-2xl shadow-2xl z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
                     {/* Search Filter Input inside Dropdown */}
                     <div className="p-2.5 border-b border-slate-800 bg-slate-950/60 flex items-center gap-2">
                       <Search size={14} className="text-slate-500 shrink-0 ml-1" />
