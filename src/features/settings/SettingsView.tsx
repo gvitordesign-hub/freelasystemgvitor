@@ -4,6 +4,8 @@ import { Target, Palette, Bookmark, Save, Trash2, Sliders, Bell, Calendar, Plus,
 import { UserStats, ThemeColor, Client, Task, Holiday, Service } from '@/types';
 import FreelancerCalculator from '@/features/settings/FreelancerCalculator';
 import LocalDataMigration from '@/features/settings/LocalDataMigration';
+import BrandSettings from '@/features/settings/BrandSettings';
+import AccountDataSettings from '@/features/settings/AccountDataSettings';
 import { notify } from '@/context/ToastContext';
 
 interface SettingsViewProps {
@@ -100,12 +102,6 @@ const SettingsView: React.FC<SettingsViewProps> = ({
     }
   };
 
-  const clearData = () => {
-    if (confirm('AVISO: Esta versão agora utiliza sincronização em nuvem. Para resetar seus dados, você precisaria limpá-los manualmente no banco de dados ou solicitar suporte. Deseja apenas recarregar o sistema?')) {
-      window.location.reload();
-    }
-  };
-
   return (
     <div className="p-8 max-w-5xl mx-auto space-y-12 pb-20 animate-reveal">
       <div className="flex items-center justify-between">
@@ -120,6 +116,7 @@ const SettingsView: React.FC<SettingsViewProps> = ({
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+        <BrandSettings stats={stats} onUpdateStats={onUpdateStats} />
         <LocalDataMigration />
         {/* Metas Financeiras */}
         <section className="bg-slate-900/50 border border-slate-800 p-8 rounded-3xl space-y-6">
@@ -202,14 +199,14 @@ const SettingsView: React.FC<SettingsViewProps> = ({
                   : 'border-slate-800 bg-slate-800/20 hover:border-slate-700'
                   }`}
               >
-                <div className={`w-6 h-6 rounded-full shadow-lg ${color === 'purple' ? 'bg-purple-500 shadow-[0_0_10px_#a855f7]' :
-                  color === 'emerald' ? 'bg-emerald-500 shadow-[0_0_10px_#10b981]' :
-                    color === 'cyan' ? 'bg-cyan-500 shadow-[0_0_10px_#06b6d4]' : 'bg-rose-500 shadow-[0_0_10px_#f43f5e]'
+                <div className={`w-6 h-6 rounded-full shadow-lg ${color === 'purple' ? 'bg-purple-600' :
+                  color === 'emerald' ? 'bg-emerald-600' :
+                    color === 'cyan' ? 'bg-cyan-600' : 'bg-rose-600'
                   }`} />
                 <span className="text-xs font-bold uppercase tracking-wide text-slate-300">
-                  {color === 'purple' ? 'Púrpura' :
-                    color === 'emerald' ? 'Esmeralda' :
-                      color === 'cyan' ? 'Ciano' : 'Rosa'}
+                  {color === 'purple' ? 'Terracota' :
+                    color === 'emerald' ? 'Oliva' :
+                      color === 'cyan' ? 'Tinta' : 'Carmim'}
                 </span>
               </button>
             ))}
@@ -664,16 +661,8 @@ const SettingsView: React.FC<SettingsViewProps> = ({
           <FreelancerCalculator stats={stats} onUpdateStats={onUpdateStats} clients={clients} onAddTask={onAddTask} />
         </section>
 
-        {/* Perigo */}
-        <section className="lg:col-span-2 pt-8 flex justify-center">
-          <button
-            onClick={clearData}
-            className="flex items-center gap-2 text-rose-500/50 hover:text-rose-500 transition-colors text-xs font-bold uppercase tracking-wide"
-          >
-            <Trash2 size={14} />
-            Formatar Dados (Reset Total)
-          </button>
-        </section>
+        {/* Exportar dados e excluir conta */}
+        <AccountDataSettings />
       </div>
     </div>
   );
