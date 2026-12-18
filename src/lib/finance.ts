@@ -16,6 +16,7 @@
 //   cliente escolhido no lançamento manual. Nunca por texto/descrição.
 // =================================================================
 import { Client, Invoice, Task, Transaction } from '@/types';
+import { getLocalDateString } from '@/utils/dateUtils';
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const num = (v: unknown) => Number(v) || 0;
@@ -134,36 +135,51 @@ export const monthKey = (value?: string | null): string | null => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 };
 
+export const isNoteRow = (tx: Transaction) => tx.id.startsWith('note:');
+
 /**
- * A receber agrupado por mês de competência:
- * * nota pendente: o restante é dividido pelos meses das suas demandas
- *   (proporcional ao valor de cada uma); sem demandas → mês de criação da nota;
- * * previsão avulsa: mês do lançamento.
+ * Trabalhos ainda não recebidos das notas pendentes, como linhas calculadas (não vão para o banco).
+ * O que já foi pago abate a própria demanda; abatimentos abatem das mais antigas.
+ * A soma das linhas de cada nota é sempre o restante dela.
  */
+export const pendingNoteRows = (invoices: Invoice[], idx: FinanceIndex): Transaction[] =>
+  invoices.flatMap(inv => {
+    if (inv.status !== 'Pendente') return [];
+    const { remaining } = invoiceSummary(inv, idx);
+    if (remaining <= 0.009) return [];
+
+    const tasks = [...(idx.tasksByInvoice.get(inv.id) || [])].sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+    const paid = (idx.entradasByInvoice.get(inv.id) || []).filter(t => t.status === 'Pago');
+    const open = tasks.map(t => {
+      const own = paid.filter(p => p.taskId === t.id).reduce((s, p) => s + num(p.value), 0);
+      return { task: t, value: round2(Math.max(num(t.value) - own, 0)) };
+    });
+    const openSum = open.reduce((s, o) => s + o.value, 0);
+    let covered = round2(Math.max(openSum - remaining, 0));
+
+    const row = (key: string, description: string, value: number, date: string, extra: Partial<Transaction>): Transaction => ({
+      id: `note:${key}`, description, value, date, type: 'Entrada', status: 'Pendente',
+      category: 'Serviço', invoiceId: inv.id, ...extra
+    });
+    const createdOn = getLocalDateString(new Date(inv.createdAt));
+    const rows: Transaction[] = [];
+    open.forEach(({ task, value }) => {
+      const used = Math.min(covered, value);
+      covered = round2(covered - used);
+      const rest = round2(value - used);
+      if (rest > 0) rows.push(row(task.id, `Serviço: ${task.title}`, rest, task.date || createdOn, { taskId: task.id, category: task.category || 'Serviço' }));
+    });
+    // valor personalizado maior que a soma das demandas (ou nota sem demandas)
+    const surplus = round2(remaining - openSum);
+    if (surplus > 0.009) rows.push(row(inv.id, `Nota: ${inv.title}`, surplus, tasks[tasks.length - 1]?.date || createdOn, {}));
+    return rows;
+  });
+
+/** A receber agrupado por mês: mesmas linhas que aparecem na lista do fluxo. */
 export const receivablesByMonth = (invoices: Invoice[], transactions: Transaction[], idx: FinanceIndex): Map<string, number> => {
   const out = new Map<string, number>();
   const add = (k: string | null, v: number) => { if (!k || v <= 0) return; out.set(k, round2((out.get(k) || 0) + v)); };
-
-  invoices.forEach(inv => {
-    if (inv.status !== 'Pendente') return;
-    const { remaining } = invoiceSummary(inv, idx);
-    if (remaining <= 0.009) return;
-    const byMonth = new Map<string, number>();
-    (idx.tasksByInvoice.get(inv.id) || []).forEach(t => {
-      const k = monthKey(t.date) || monthKey((t as any).created_at) || monthKey(inv.createdAt);
-      if (k && num(t.value) > 0) byMonth.set(k, (byMonth.get(k) || 0) + num(t.value));
-    });
-    const base = [...byMonth.values()].reduce((s, v) => s + v, 0);
-    if (base <= 0) { add(monthKey(inv.createdAt), remaining); return; }
-    const entries = [...byMonth.entries()].sort(([a], [b]) => a.localeCompare(b));
-    let alloc = 0;
-    entries.forEach(([k, v], i) => {
-      const part = i === entries.length - 1 ? round2(remaining - alloc) : round2(remaining * v / base);
-      alloc = round2(alloc + part);
-      add(k, part);
-    });
-  });
-
+  pendingNoteRows(invoices, idx).forEach(r => add(monthKey(r.date), r.value));
   transactions.forEach(tx => { if (isStandaloneForecast(tx, idx)) add(monthKey(tx.date), num(tx.value)); });
   return out;
 };

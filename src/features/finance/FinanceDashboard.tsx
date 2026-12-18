@@ -6,7 +6,7 @@ import FinancialReportModal from '@/components/modals/FinancialReportModal';
 import TransactionModal, { TransactionFormValues } from '@/components/modals/TransactionModal';
 import ConfirmModal from '@/components/modals/ConfirmModal';
 import { isSameMonthAndYear, formatDateBR, getLocalDateString, getDateParts } from '@/utils/dateUtils';
-import { buildFinanceIndex, clientIdOfTx, receivables, receivablesByMonth } from '@/lib/finance';
+import { buildFinanceIndex, clientIdOfTx, receivables, receivablesByMonth, pendingNoteRows, isStandaloneForecast, isNoteRow } from '@/lib/finance';
 
 interface FinanceDashboardProps {
   transactions: Transaction[];
@@ -53,9 +53,18 @@ const FinanceDashboard: React.FC<FinanceDashboardProps> = ({
     return clientId ? clients.find(c => c.id === clientId) ?? null : null;
   };
 
+  // Entradas pendentes de nota são trocadas pelas linhas calculadas (demandas ainda não recebidas)
+  const listRows = useMemo(
+    () => [
+      ...transactions.filter(t => !(t.type === 'Entrada' && t.status === 'Pendente') || isStandaloneForecast(t, fidx)),
+      ...pendingNoteRows(invoices, fidx)
+    ],
+    [transactions, invoices, fidx]
+  );
+
   const filteredByMonth = useMemo(
-    () => transactions.filter(t => isSameMonthAndYear(t.date, viewDate)),
-    [transactions, viewDate]
+    () => listRows.filter(t => isSameMonthAndYear(t.date, viewDate)),
+    [listRows, viewDate]
   );
 
   const filteredTransactions = useMemo(() => {
@@ -326,17 +335,21 @@ const FinanceDashboard: React.FC<FinanceDashboardProps> = ({
                         {isPaid ? <><Undo2 size={15} /> Pendente</> : <><CheckCircle2 size={15} /> Pago hoje</>}
                       </button>
                     )}
-                    <button onClick={() => { setEditingTx(tx); setShowTxModal(true); }} className={`${btn} text-slate-200`}>
-                      <PencilLine size={15} /> Editar
-                    </button>
+                    {!isNoteRow(tx) && (
+                      <button onClick={() => { setEditingTx(tx); setShowTxModal(true); }} className={`${btn} text-slate-200`}>
+                        <PencilLine size={15} /> Editar
+                      </button>
+                    )}
                     {linkedTask && (
                       <button onClick={() => onEditTask(linkedTask)} aria-label="Abrir demanda" className={`${btn} text-slate-200 flex-none px-4`}>
                         <ExternalLink size={15} />
                       </button>
                     )}
-                    <button onClick={() => setDeletingTx(tx)} aria-label="Excluir lançamento" className={`${btn} text-rose-400 flex-none px-4`}>
-                      <Trash2 size={15} />
-                    </button>
+                    {!isNoteRow(tx) && (
+                      <button onClick={() => setDeletingTx(tx)} aria-label="Excluir lançamento" className={`${btn} text-rose-400 flex-none px-4`}>
+                        <Trash2 size={15} />
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
@@ -441,13 +454,15 @@ const FinanceDashboard: React.FC<FinanceDashboardProps> = ({
                             {isPaid ? <Undo2 size={14} /> : <CheckCircle2 size={14} />}
                           </button>
                         )}
-                        <button
-                          onClick={() => { setEditingTx(tx); setShowTxModal(true); }}
-                          title="Editar lançamento"
-                          className="p-1.5 bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white rounded-lg transition-all cursor-pointer"
-                        >
-                          <PencilLine size={14} />
-                        </button>
+                        {!isNoteRow(tx) && (
+                          <button
+                            onClick={() => { setEditingTx(tx); setShowTxModal(true); }}
+                            title="Editar lançamento"
+                            className="p-1.5 bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white rounded-lg transition-all cursor-pointer"
+                          >
+                            <PencilLine size={14} />
+                          </button>
+                        )}
                         {linkedTask && (
                           <button
                             onClick={() => onEditTask(linkedTask)}
@@ -457,13 +472,15 @@ const FinanceDashboard: React.FC<FinanceDashboardProps> = ({
                             <ExternalLink size={14} />
                           </button>
                         )}
-                        <button
-                          onClick={() => setDeletingTx(tx)}
-                          title="Excluir lançamento"
-                          className="p-1.5 bg-slate-800 hover:bg-rose-500/20 text-slate-500 hover:text-rose-400 rounded-lg transition-all cursor-pointer"
-                        >
-                          <Trash2 size={14} />
-                        </button>
+                        {!isNoteRow(tx) && (
+                          <button
+                            onClick={() => setDeletingTx(tx)}
+                            title="Excluir lançamento"
+                            className="p-1.5 bg-slate-800 hover:bg-rose-500/20 text-slate-500 hover:text-rose-400 rounded-lg transition-all cursor-pointer"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
