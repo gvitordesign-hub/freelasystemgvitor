@@ -23,6 +23,9 @@ interface ProjectNoteModalProps {
    onClose: () => void;
 }
 
+// Ordem em que foram feitas (data yyyy-mm-dd), da mais antiga para a mais nova
+const byDate = (a: Task, b: Task) => (a.date || '').localeCompare(b.date || '');
+
 // Failsafe clipboard copy function
 const copyToClipboard = async (text: string): Promise<boolean> => {
    if (navigator && navigator.clipboard && typeof navigator.clipboard.writeText === 'function' && window.isSecureContext) {
@@ -112,7 +115,7 @@ const ProjectNoteModal: React.FC<ProjectNoteModalProps> = ({
    }, [localNotes, currentInvoice, onUpdateInvoice]);
 
    const invoiceTasks = useMemo(() =>
-      tasks.filter(t => t.invoiceId === selectedInvoiceId)
+      tasks.filter(t => t.invoiceId === selectedInvoiceId).sort(byDate)
       , [tasks, selectedInvoiceId]);
 
    const unassignedTasks = useMemo(() =>
@@ -226,7 +229,7 @@ ${(localNotes || currentInvoice.notes) ? `\n📝 *Observações:* _${localNotes 
       let grandTotal = 0;
 
       const allText = clientInvoices.map(inv => {
-         const invTasks = tasks.filter(t => t.invoiceId === inv.id && t.status === 'Concluído');
+         const invTasks = tasks.filter(t => t.invoiceId === inv.id && t.status === 'Concluído').sort(byDate);
          const total = inv.customValue !== undefined && inv.customValue !== null
             ? inv.customValue
             : invTasks.reduce((a, c) => a + c.value, 0);
