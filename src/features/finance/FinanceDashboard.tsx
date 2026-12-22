@@ -36,6 +36,7 @@ const FinanceDashboard: React.FC<FinanceDashboardProps> = ({
   const [statusFilter, setStatusFilter] = useState<'all' | 'Pago' | 'Pendente'>('all');
   const [typeFilter, setTypeFilter] = useState<'all' | 'Entrada' | 'Saída'>('all');
   const [clientFilter, setClientFilter] = useState<string>('all');
+  const [allMonths, setAllMonths] = useState(false);
   const [expandedTxId, setExpandedTxId] = useState<string | null>(null);
 
   const monthYearLabel = viewDate.toLocaleString('pt-BR', { month: 'long', year: 'numeric' });
@@ -69,14 +70,18 @@ const FinanceDashboard: React.FC<FinanceDashboardProps> = ({
 
   const filteredTransactions = useMemo(() => {
     const term = searchTerm.trim().toLowerCase();
-    return filteredByMonth
+    return (allMonths ? listRows : filteredByMonth)
       .filter(t => statusFilter === 'all' || t.status === statusFilter)
       .filter(t => typeFilter === 'all' || t.type === typeFilter)
       .filter(t => clientFilter === 'all' || clientOfTx(t)?.id === clientFilter)
       .filter(t => !term || t.description.toLowerCase().includes(term) || (t.category || '').toLowerCase().includes(term))
       .sort((a, b) => b.date.localeCompare(a.date));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filteredByMonth, searchTerm, statusFilter, typeFilter, clientFilter, tasks, invoices, clients]);
+  }, [listRows, filteredByMonth, allMonths, searchTerm, statusFilter, typeFilter, clientFilter, tasks, invoices, clients]);
+
+  const pendingIn = listRows.filter(t => t.type === 'Entrada' && t.status === 'Pendente');
+  const pendingInTotal = pendingIn.reduce((acc, t) => acc + t.value, 0);
+  const onlyPending = statusFilter === 'Pendente';
 
   const sum = (list: Transaction[]) => list.reduce((acc, t) => acc + t.value, 0);
 
@@ -90,7 +95,7 @@ const FinanceDashboard: React.FC<FinanceDashboardProps> = ({
 
   const filteredIn = sum(filteredTransactions.filter(t => t.type === 'Entrada'));
   const filteredOut = sum(filteredTransactions.filter(t => t.type === 'Saída'));
-  const hasActiveFilter = statusFilter !== 'all' || typeFilter !== 'all' || clientFilter !== 'all' || searchTerm.trim() !== '';
+  const hasActiveFilter = allMonths || statusFilter !== 'all' || typeFilter !== 'all' || clientFilter !== 'all' || searchTerm.trim() !== '';
 
   const handlePrevMonth = () => setViewDate(new Date(viewDate.getFullYear(), viewDate.getMonth() - 1, 1));
   const handleNextMonth = () => setViewDate(new Date(viewDate.getFullYear(), viewDate.getMonth() + 1, 1));
@@ -266,6 +271,20 @@ const FinanceDashboard: React.FC<FinanceDashboardProps> = ({
                 className="bg-slate-800 border border-slate-700 rounded-xl pl-10 pr-4 py-2 min-h-[44px] sm:min-h-0 text-sm sm:text-xs text-slate-300 focus:outline-none focus:border-purple-500 w-full sm:w-40"
               />
             </div>
+            <button
+              type="button"
+              onClick={() => setStatusFilter(onlyPending ? 'all' : 'Pendente')}
+              aria-pressed={onlyPending}
+              title="Mostrar só o que ainda falta receber"
+              className={`col-span-2 sm:col-span-1 min-h-[44px] sm:min-h-0 px-3 py-2 rounded-xl text-xs font-bold border cursor-pointer flex items-center justify-center gap-1.5 transition-all ${onlyPending ? 'bg-amber-500/20 border-amber-500/40 text-amber-400' : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white'}`}
+            >
+              <Clock size={14} />
+              Pendentes · {pendingIn.length} · {brl(pendingInTotal)}
+            </button>
+            <label className="col-span-2 sm:col-span-1 min-h-[44px] sm:min-h-0 flex items-center justify-center gap-2 px-3 py-2 rounded-xl border border-slate-700 bg-slate-800 text-xs text-slate-300 cursor-pointer select-none">
+              <input type="checkbox" checked={allMonths} onChange={e => setAllMonths(e.target.checked)} className="accent-emerald-500" />
+              Todos os meses
+            </label>
             <select aria-label="Filtrar por status" value={statusFilter} onChange={e => setStatusFilter(e.target.value as any)} className={selectCls}>
               <option value="all">Todos os status</option>
               <option value="Pago">Pagos</option>
@@ -282,7 +301,7 @@ const FinanceDashboard: React.FC<FinanceDashboardProps> = ({
             </select>
             {hasActiveFilter && (
               <button
-                onClick={() => { setSearchTerm(''); setStatusFilter('all'); setTypeFilter('all'); setClientFilter('all'); }}
+                onClick={() => { setSearchTerm(''); setAllMonths(false); setStatusFilter('all'); setTypeFilter('all'); setClientFilter('all'); }}
                 className="text-xs text-slate-400 hover:text-white underline underline-offset-2 cursor-pointer"
               >
                 Limpar filtros

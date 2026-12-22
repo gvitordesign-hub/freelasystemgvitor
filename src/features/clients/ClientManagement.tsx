@@ -38,7 +38,7 @@ interface ClientManagementProps {
   onViewInvoice: (client: Client) => void;
 }
 
-type StatusFilterOption = 'Todos' | 'Inadimplentes' | 'Ativo' | 'Inativo' | 'Prospect';
+type StatusFilterOption = 'Todos' | 'AReceber' | 'Inadimplentes' | 'Ativo' | 'Inativo' | 'Prospect';
 
 const ClientManagement: React.FC<ClientManagementProps> = ({ 
   clients, 
@@ -113,6 +113,13 @@ const ClientManagement: React.FC<ClientManagementProps> = ({
     return count;
   }, [getClientFinancials]);
 
+  // Clientes com valor a receber (notas em aberto ou previsões avulsas)
+  const receivableClientsCount = useMemo(() => {
+    let count = 0;
+    getClientFinancials.forEach(fin => { if (fin.pendingTotal > 0.009) count++; });
+    return count;
+  }, [getClientFinancials]);
+
   // Filter clients by search query AND status filter (including Inadimplentes)
   const filteredClients = useMemo(() => {
     return clients.filter(c => {
@@ -122,6 +129,11 @@ const ClientManagement: React.FC<ClientManagementProps> = ({
         const matchesName = c.name.toLowerCase().includes(term);
         const matchesCompany = c.company && c.company.toLowerCase().includes(term);
         if (!matchesName && !matchesCompany) return false;
+      }
+
+      // A receber: só quem tem valor pendente
+      if (statusFilter === 'AReceber') {
+        return (getClientFinancials.get(c.id)?.pendingTotal ?? 0) > 0.009;
       }
 
       // Inadimplentes filter
@@ -222,6 +234,7 @@ const ClientManagement: React.FC<ClientManagementProps> = ({
               className="bg-slate-900/80 backdrop-blur-xl border border-slate-800 rounded-xl px-4 py-2.5 text-xs font-bold text-slate-300 focus:outline-none focus:border-[var(--primary-color)] transition-all cursor-pointer appearance-none pr-9 shadow-inner"
             >
               <option value="Todos">Todos os Clientes ({clients.length})</option>
+              <option value="AReceber">A receber ({receivableClientsCount})</option>
               <option value="Inadimplentes">⚠️ Inadimplentes ({totalOverdueClientsCount})</option>
               <option value="Ativo">Ativos</option>
               <option value="Inativo">Inativos</option>
@@ -273,6 +286,17 @@ const ClientManagement: React.FC<ClientManagementProps> = ({
           }`}
         >
           Todos ({clients.length})
+        </button>
+        <button
+          onClick={() => setStatusFilter('AReceber')}
+          className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-[11px] font-black uppercase tracking-wider transition-all border cursor-pointer ${
+            statusFilter === 'AReceber'
+              ? 'bg-amber-500/20 border-amber-500 text-amber-400'
+              : 'bg-amber-950/20 border-amber-500/30 text-amber-400/90 hover:text-amber-300 hover:bg-amber-950/40'
+          }`}
+        >
+          <Clock size={13} className="text-amber-400" />
+          A receber ({receivableClientsCount})
         </button>
         <button
           onClick={() => setStatusFilter('Inadimplentes')}
@@ -703,10 +727,12 @@ const ClientManagement: React.FC<ClientManagementProps> = ({
         <div className="py-20 bg-slate-900/40 border-2 border-dashed border-slate-800/70 rounded-[3rem] flex flex-col items-center justify-center text-slate-500">
           <Users size={56} className="mb-4 opacity-30 text-[var(--primary-color)]" />
           <p className="text-lg font-black uppercase tracking-wide text-slate-300">
-            {statusFilter === 'Inadimplentes' ? 'Nenhum Cliente Inadimplente' : searchTerm ? 'Nenhum Cliente Encontrado' : 'Nenhum Cliente Detectado'}
+            {statusFilter === 'AReceber' ? 'Nada a Receber' : statusFilter === 'Inadimplentes' ? 'Nenhum Cliente Inadimplente' : searchTerm ? 'Nenhum Cliente Encontrado' : 'Nenhum Cliente Detectado'}
           </p>
           <p className="text-xs font-bold uppercase tracking-tight mt-1 text-slate-500">
-            {statusFilter === 'Inadimplentes' 
+            {statusFilter === 'AReceber'
+              ? 'Nenhum cliente tem valores pendentes.'
+              : statusFilter === 'Inadimplentes' 
               ? 'Todos os seus clientes estão em dia com os pagamentos das notas!' 
               : searchTerm 
                 ? `Nenhum resultado corresponde à busca "${searchTerm}"` 
