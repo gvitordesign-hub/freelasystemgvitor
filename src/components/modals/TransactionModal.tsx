@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { X, DollarSign, TrendingDown, TrendingUp, Info } from 'lucide-react';
 import { Client, Transaction, TransactionType } from '../../types';
 import { getLocalDateString } from '../../utils/dateUtils';
+import { CONTAS, NATUREZAS, type Conta, type Natureza } from '../../lib/mei/tipos';
+import { useMeiConfig } from '../../features/mei/useMeiConfig';
 
 export interface TransactionFormValues {
     description: string;
@@ -11,7 +13,16 @@ export interface TransactionFormValues {
     date: string;
     status: 'Pago' | 'Pendente';
     clientId?: string | null;
+    // Só com o módulo MEI configurado
+    natureza?: Natureza | null;
+    contaOrigem?: Conta | null;
+    dedutivel?: boolean;
 }
+
+// Última escolha por tipo de lançamento, para preencher o próximo
+const ultima = (type: TransactionType): { natureza?: Natureza; contaOrigem?: Conta } => {
+    try { return JSON.parse(localStorage.getItem(`mei:ultima:${type}`) || '{}'); } catch { return {}; }
+};
 
 interface TransactionModalProps {
     onClose: () => void;
@@ -41,12 +52,31 @@ const TransactionModal: React.FC<TransactionModalProps> = ({ onClose, onSubmit, 
         clientId: initial?.clientId ?? ''
     });
 
+    const mei = useMeiConfig();
+    const [naturezaEscolhida, setNatureza] = useState<Partial<Record<TransactionType, Natureza | ''>>>(
+        initial?.natureza ? { [initial.type]: initial.natureza } : {});
+    const [contaEscolhida, setConta] = useState<Conta | '' | undefined>(initial ? initial.contaOrigem ?? '' : undefined);
+    const [dedutivel, setDedutivel] = useState(initial?.dedutivel ?? true);
+    const anterior = ultima(formData.type);
+    const natureza = naturezaEscolhida[formData.type]
+        ?? (isEditing ? '' : anterior.natureza ?? (formData.type === 'Saída' ? 'DESPESA_OPERACIONAL' : ''));
+    const conta = contaEscolhida ?? anterior.contaOrigem ?? mei?.contaPadrao ?? '';
+
     const categories = CATEGORIES.includes(formData.category) ? CATEGORIES : [formData.category, ...CATEGORIES];
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
+        const extra = mei ? {
+            ...(clientSelectable ? { natureza: natureza || null } : {}),
+            contaOrigem: conta || null,
+            dedutivel
+        } : {};
+        if (mei && !isEditing) {
+            localStorage.setItem(`mei:ultima:${formData.type}`, JSON.stringify({ natureza: natureza || undefined, contaOrigem: conta || undefined }));
+        }
         onSubmit({
             ...formData,
+            ...extra,
             value: parseFloat(formData.value) || 0,
             clientId: clientSelectable ? (formData.clientId || null) : undefined
         });
@@ -186,6 +216,33 @@ const TransactionModal: React.FC<TransactionModalProps> = ({ onClose, onSubmit, 
                                     </button>
                                 ))}
                             </div>
+                        </div>
+                    )}
+
+                    {mei && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+                            {clientSelectable && (
+                                <div>
+                                    <label className="block text-xs font-semibold text-slate-400 mb-1.5 text-left">{formData.type === 'Saída' ? 'O que foi a saída' : 'O que foi a entrada'}</label>
+                                    <select required value={natureza} onChange={e => setNatureza({ ...naturezaEscolhida, [formData.type]: e.target.value as Natureza })} className="w-full bg-slate-800/80 border border-slate-700 rounded-2xl px-4 py-3 text-white focus:border-[var(--primary-color)] outline-none text-sm cursor-pointer">
+                                        <option value="">Escolha</option>
+                                        {NATUREZAS[formData.type].map(n => <option key={n.id} value={n.id}>{n.nome}</option>)}
+                                    </select>
+                                </div>
+                            )}
+                            <div>
+                                <label className="block text-xs font-semibold text-slate-400 mb-1.5 text-left">Conta</label>
+                                <select value={conta} onChange={e => setConta(e.target.value as Conta | '')} className="w-full bg-slate-800/80 border border-slate-700 rounded-2xl px-4 py-3 text-white focus:border-[var(--primary-color)] outline-none text-sm cursor-pointer">
+                                    <option value="">Não informada</option>
+                                    {CONTAS.map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}
+                                </select>
+                            </div>
+                            {clientSelectable && natureza === 'DESPESA_OPERACIONAL' && (
+                                <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer sm:col-span-2">
+                                    <input type="checkbox" checked={dedutivel} onChange={e => setDedutivel(e.target.checked)} />
+                                    Dedutível (despesa do estúdio com comprovante)
+                                </label>
+                            )}
                         </div>
                     )}
 

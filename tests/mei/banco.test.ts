@@ -1,0 +1,105 @@
+// Postgres local descartável: aplica as migrações do módulo sobre tabelas atuais simplificadas.
+// Os casos dependem da ordem; por isso rodam em um teste só e as falhas saem juntas, com o nome de cada caso.
+import assert from 'node:assert';
+import fs from 'node:fs';
+import { PGlite } from '@electric-sql/pglite';
+import { expect, it } from 'vitest';
+import * as D from '@/lib/mei/descricao';
+
+it('migrações, isolamento entre contas e descrição automática', async () => {
+const eq: (a: unknown, b: unknown) => void = assert.deepStrictEqual;
+const g: Record<string, any> = {};
+const falhas: string[] = [];
+let casos = 0;
+const t = async (nome: string, f: () => unknown) => { casos++; try { await f(); } catch (e) { falhas.push(`${nome}: ${(e as Error).message}`); } };
+const db=new PGlite();const q=async(s: string,a?: any[]): Promise<any[]>=>(await db.query(s,a)).rows;
+await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;create schema auth;
+create table auth.users(id uuid primary key);
+create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('app.uid',true),'')::uuid$$;
+create table plans(id text primary key,ai_requests_month int not null);create table account_plans(user_id uuid primary key references auth.users on delete cascade,plan_id text references plans,status text default 'active');
+create table clients(id uuid primary key default gen_random_uuid(),name text,company text,user_id uuid default auth.uid() references auth.users on delete cascade);
+create table invoices(id uuid primary key default gen_random_uuid(),client_id uuid references clients,title text,status text default 'Pendente',notes text,paid_at timestamptz,custom_value numeric,created_at timestamptz default now(),user_id uuid default auth.uid() references auth.users on delete cascade);
+create table tasks(id uuid primary key default gen_random_uuid(),title text,invoice_id uuid references invoices on delete set null,value numeric,date date,status text,category text,created_at timestamptz default now(),user_id uuid default auth.uid() references auth.users on delete cascade);
+create table transactions(id uuid primary key default gen_random_uuid(),description text not null,value numeric(12,2) not null,type text not null,date date not null default current_date,status text default 'Pendente',category text,task_id uuid references tasks on delete set null,created_at timestamptz default now(),user_id uuid default auth.uid() references auth.users on delete cascade,invoice_id uuid references invoices on delete set null,method text,abatement boolean not null default false,client_id uuid references clients);
+create unique index a on transactions(invoice_id) where type='Entrada' and task_id is null and invoice_id is not null and not abatement;
+create unique index b on transactions(task_id) where type='Entrada' and task_id is not null;`);
+for(const x of ['clients','invoices','tasks','transactions','account_plans'])await db.exec(`alter table ${x} enable row level security;create policy p on ${x} for all to authenticated using(auth.uid()=user_id) with check(auth.uid()=user_id)`);
+const ler = (f: string) => fs.readFileSync(f, 'utf8');
+const migracoes = fs.readdirSync('supabase/migrations').sort();
+const pagar = migracoes.map(f => ler(`supabase/migrations/${f}`)).filter(s => /CREATE OR REPLACE FUNCTION (?:public\.)?pay_invoice/i.test(s)).pop()!;
+await db.exec(pagar.match(/CREATE OR REPLACE FUNCTION (?:public\.)?pay_invoice[\s\S]*?AS (\$\w*\$)[\s\S]*?\1[^;]*;/i)![0]);
+const A='00000000-0000-0000-0000-00000000000a',B='00000000-0000-0000-0000-00000000000b';
+await db.exec(`insert into auth.users values('${A}'),('${B}');insert into plans values('beta',2),('zero',0),('owner',9);insert into account_plans values('${A}','beta'),('${B}','zero');`);
+await db.exec(`create schema storage;create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+create table storage.objects(id uuid primary key default gen_random_uuid(),bucket_id text,name text);alter table storage.objects enable row level security;
+create function storage.foldername(name text) returns text[] language sql immutable as $$select (string_to_array(name,'/'))[1:array_length(string_to_array(name,'/'),1)-1]$$;`);
+for (const f of migracoes.filter(f => f.includes('_mei_'))) await db.exec(ler(`supabase/migrations/${f}`));
+await db.exec(ler('SPEC.md').replace(/\r\n/g, '\n').match(/```sql spec:ai_core\n([\s\S]*?)\n```/)![1]); // fase 3
+await db.exec(`grant usage on schema public,auth,storage to authenticated,service_role,anon;grant all on all tables in schema storage to authenticated;grant all on all tables in schema public to authenticated,service_role,anon;`);
+const como=async(u: string,f: () => Promise<unknown>)=>{await db.exec(`set role authenticated;select set_config('app.uid','${u}',false)`);try{return await f()}finally{await db.exec('reset role')}};
+const falha=async(s: string,re: RegExp)=>{await assert.rejects(()=>db.query(s),(e: any)=>{if(!re.test(e.message))throw new Error('erro inesperado: '+e.message);return true})};
+
+const mods=await q('select id,nome,descricao,descricao_preparo "descricaoPreparo",natureza,cnae,motivo,termos,contexto,ativo,verificar_ocupacao "verificarOcupacao",confirmar_sempre "confirmarSempre" from mei_service_templates order by ctid');
+const oc=[['Clicherista','18.21-1-00'],['Editor de vídeo','59.12-0-99'],['Bike propagandista','73.19-0-99'],['Digitador','82.19-9-99'],['Fotógrafo','74.20-0-01'],['Filmador','74.20-0-04']].map(([nome,cnae])=>({nome,cnae}));
+const todos=mods.map(m=>m.id),id=(n: string)=>mods.find(m=>m.nome===n)!.id;
+const base={competencia:'2027-01',modelos:mods,ocupacoes:oc,modelosConfirmados:todos};
+const desc=(texto: string,x: Partial<D.EntradaDescricao>={})=>D.descreverServico({...base,texto,...x});
+for(const c of ['Logomarca Bar do Zé','logo do evento','Identidade visual da festa','Campanha do evento Axé','FLYER - AXÉ DO JACK','cards promoção','arte pro insta da loja','Agenda de shows','Flyer EPK Music','Lona da campanha','fechamento da logomarca'])for(const mc of [[],todos])await t('autoral '+c,()=>{const r=desc(c,{modelosConfirmados:mc});eq([r.status,r.cnae,r.cnaeSugerido,r.motivos],['ATENCAO_ESCOPO',null,null,['CRIACAO_AUTORAL']]);eq(D.temJargao(r.descricaoNota),false);eq(r.observacaoInterna,c)});
+for(const c of ['Vídeo com locução','flyer animado pro led','Vinheta da campanha','Loop de palco','Vídeo do show'])await t('video '+c,()=>{const r=desc(c,{modelosConfirmados:[]});eq([r.cnae,r.ocupacao],['5912-0/99','Editor de vídeo'])});
+await t('fechamento',()=>{eq(desc('Fechamento CMYK').cnae,'1821-1/00');eq(desc('Fechamento CMYK',{modelosConfirmados:[]}).motivos,['CNAE_A_CONFIRMAR'])});
+await t('aceite nao vaza',()=>{const x={modelosConfirmados:[id('Preparação para impressão')]};eq(desc('Fechamento CMYK',x).cnae,'1821-1/00');eq(desc('Capa do single',{...x,criouArte:false}).cnae,null)});
+for(const [c,n] of [['Capa do single','1821-1/00'],['Lona do bar','1821-1/00'],['Press kit da banda','8219-9/99'],['Cardápio','1821-1/00']])await t('perguntar '+c,()=>{eq(desc(c).motivos,['CRIOU_OU_PREPAROU']);eq(desc(c,{criouArte:false}).cnae,n);const r=desc(c,{criouArte:true});eq([r.cnae,r.motivos],[null,['CRIACAO_AUTORAL']]);assert(!/^Cria/.test(desc(c,{criouArte:false}).descricaoNota))});
+await t('texto responde',()=>{eq(desc('arte da lona').motivos,['CRIACAO_AUTORAL']);eq(desc('fechamento da lona').cnae,'1821-1/00')});
+await t('audio',()=>eq(desc('Spot de rádio').motivos,['SEM_OCUPACAO']));
+await t('escopo',()=>{for(const x of ['Site da clínica','CMS novo','MRR janeiro','Assinatura mensal'])eq(desc(x).motivos,['FORA_DO_ESCOPO'])});
+await t('fora ccmei',()=>eq(desc('Vídeo',{ocupacoes:[]}).motivos,['CNAE_FORA_DO_CCMEI']));
+await t('captacao',()=>{eq(desc('Fotografia do evento').motivos,['CAPTACAO_A_CONFIRMAR']);eq(desc('Fotografia do evento',{captacaoConfirmada:true}).cnae,'7420-0/01')});
+await t('sem modelo',()=>eq(desc('consultoria').motivos,['SEM_MODELO']));
+await t('reescrito',()=>eq(desc('flyer animado pro led').status,'REESCRITO_AUTO'));
+await t('pacote',()=>{const p=D.descreverPacote({...base,projeto:'Axé'},[{texto:'vídeo LED',valor:700},{texto:'identidade visual',valor:300}]);eq([p.dentroDoMei,p.foraDoMei,p.aConferir,p.partes.length],[700,300,0,2])});
+await t('banco recusa cnae em autoral',()=>falha("insert into mei_service_templates(nome,descricao,natureza,cnae) values('x','y','autoral','1821-1/00')",/check/));
+{const visto=desc('flyer Axé');const vistos=[D.chaveAviso(visto)!];
+await t('caixa: aviso aparece uma vez e o status continua',()=>{eq(D.deveAvisar(visto,[]),true);const r=desc('Flyer Festa do Sol');eq(D.deveAvisar(r,vistos),false);eq([r.status,r.cnae],['ATENCAO_ESCOPO',null])});
+await t('caixa: outro servico ou motivo novo avisa',()=>{eq(D.deveAvisar(desc('Logomarca Bar'),vistos),true);const v=desc('flyer animado pro led');eq(D.deveAvisar(v,vistos),true);eq(D.deveAvisar(desc('vídeo',{ocupacoes:[]}),[D.chaveAviso(v)!]),true)});
+await t('caixa: assinatura avisa uma vez',()=>{const s=desc('Assinatura mensal');eq(D.deveAvisar(s,[D.chaveAviso(s)!]),false)});
+await t('caixa: ok e sem modelo nao interrompem',()=>{eq(D.deveAvisar(desc('Vídeo novo'),[]),false);eq(D.deveAvisar(desc('consultoria'),[]),false)})}
+await t('seeds',async()=>{eq((await q('select count(*)::int n from mei_service_templates'))[0].n,11);eq((await q('select count(*)::int n from mei_parametros_ano'))[0].n,3)});
+await como(A,async()=>{
+ await db.exec(`insert into mei_config(data_abertura,conta_padrao) values('2020-01-01','CONTA_PJ')`);
+ const c=(await q(`insert into clients(name) values('X') returning id`))[0].id;
+ const i=(await q(`insert into invoices(client_id,title) values('${c}','N') returning id`))[0].id;
+ await db.exec(`insert into tasks(title,invoice_id,value,date,status) values('t1','${i}',80,'2027-01-02','Concluído'),('t2','${i}',80,'2027-01-03','Concluído')`);
+ await db.exec(`insert into transactions(description,value,type,status,task_id) select 'prev',80,'Entrada','Pendente',id from tasks where title='t1'`);
+ await t('pay_invoice conta',async()=>{await db.query('select pay_invoice($1)',[i]);eq(await q(`select conta_origem c,count(*)::int n,sum(value)::int v from transactions where status='Pago' group by 1`),[{c:'CONTA_PJ',n:2,v:160}])});
+ await t('naturezas',async()=>{await falha(`insert into transactions(description,value,type,natureza) values('x',1,'Entrada','DAS')`,/natureza/);await falha(`insert into transactions(description,value,type,natureza) values('x',1,'Saída','RECEITA_MEI')`,/natureza/)});
+ await t('flyer banco',async()=>{for(const w of ['um flyer','Flyers','FLIER'])await falha(`insert into mei_service_templates(nome,descricao) values('x','${w}')`,/descricao/)});
+ await t('nf',async()=>{const nf=(v: number,d='Peças')=>JSON.stringify({numero:'1',data_emissao:'2027-01-10',valor:v,tomador_tipo:'PJ',descricao:d});
+  await db.query('select mei_salvar_nf($1,$2)',[nf(100),JSON.stringify([{invoice_id:i,valor:100}])]);
+  await assert.rejects(()=>db.query('select mei_salvar_nf($1,$2)',[nf(100),JSON.stringify([{invoice_id:i,valor:101}])]),/ACIMA/);
+  await assert.rejects(()=>db.query('select mei_salvar_nf($1,$2)',[nf(100,'flyer'),'[]']),/descricao/);
+  await assert.rejects(()=>db.query('select mei_salvar_nf($1,$2)',[nf(100),JSON.stringify([{valor:10}])]),/check/);
+  eq((await q('select count(*)::int n from mei_notas_fiscais'))[0].n,1)});
+ await t('das 2x',async()=>{for(let k=0;k<2;k++)await db.query(`select mei_pagar_das('2027-01-01','2027-02-22',86.05,'2027-02-20')`);eq((await q(`select count(*)::int n from transactions where natureza='DAS' and conta_origem='CONTA_PJ'`))[0].n,1)});
+ await t('rascunho',async()=>{const d=(await q(`insert into ai_drafts(payload) values('{}') returning id`))[0].id;const pl={description:'Site',value:10,type:'Entrada',date:'2027-01-01',natureza:'RECEITA_MEI',conta_origem:'CONTA_PJ'};
+  await assert.rejects(()=>db.query('select ai_aprovar_rascunho($1,$2)',[d,JSON.stringify({...pl,natureza:null})]),/INCOMPLETO/);
+  const a=await db.query('select ai_aprovar_rascunho($1,$2) x',[d,JSON.stringify(pl)]),b=await db.query('select ai_aprovar_rascunho($1,$2) x',[d,JSON.stringify(pl)]);eq(a.rows,b.rows);g.d=d;g.pl=pl});
+ await t('descricao no banco',async()=>{const r=(await q(`insert into ai_drafts(payload) values('{}') returning id`))[0].id;const m=mods[0].id;await db.query('select ai_aprovar_rascunho($1,$2)',[r,JSON.stringify({...g.pl,descricao_nota:'Peças',observacao_interna:'flyer do jack',template_id:m,audit_status:'REESCRITO_AUTO'})]);eq(await q('select observacao_interna o,audit_status a,decisao d from mei_descricoes'),[{o:'flyer do jack',a:'REESCRITO_AUTO',d:'aceita'}])});
+ await t('consumir bloqueado ao app',()=>falha(`select ai_consumir('${A}')`,/permission/));
+ await t('settings so dono',()=>falha(`insert into ai_settings(model_id) values('x')`,/row-level/));
+ await t('parametros so leitura',()=>falha(`insert into mei_parametros_ano values(2030,1,1)`,/row-level/));
+ g.i=i;
+});
+await t('comprovantes por conta',async()=>{await como(A,async()=>{await db.exec(`insert into storage.objects(bucket_id,name) values('comprovantes','${A}/x.pdf')`);await falha(`insert into storage.objects(bucket_id,name) values('comprovantes','${B}/x.pdf')`,/row-level/)});await como(B,async()=>eq((await q('select count(*)::int n from storage.objects'))[0].n,0))});
+await como(B,async()=>{
+ await t('isolamento',async()=>{for(const x of ['mei_config','mei_notas_fiscais','mei_nf_itens','mei_das','ai_drafts','mei_descricoes'])eq((await q(`select count(*)::int n from ${x}`))[0].n,0);
+  eq((await q('select count(*)::int n from mei_service_templates'))[0].n,11);
+  await assert.rejects(()=>db.query('select ai_aprovar_rascunho($1,$2)',[g.d,JSON.stringify(g.pl)]),/NAO_ENCONTRADO/);
+  await assert.rejects(()=>db.query('select mei_salvar_nf($1,$2)',[JSON.stringify({numero:'1',data_emissao:'2027-01-10',valor:9,tomador_tipo:'PJ',descricao:'x'}),JSON.stringify([{invoice_id:g.i,valor:9}])]),/row-level/);
+  await db.exec(`insert into transactions(description,value,type,status) values('sem mei',1,'Entrada','Pago')`);eq((await q('select conta_origem c from transactions'))[0].c,null)});
+ await t('modelo padrao protegido',async()=>{await db.exec(`update mei_service_templates set nome='h'`);await db.exec('delete from mei_service_templates');eq((await q(`select count(*)::int n from mei_service_templates where nome<>'h'`))[0].n,11)});
+});
+await t('limite IA',async()=>{await db.exec('set role service_role');const r: unknown[]=[];for(const u of [A,A,A,B])r.push((await q('select ai_consumir($1) x',[u]))[0].x);await db.exec('reset role');eq(r,[true,true,false,false])});
+await t('cascata',async()=>{await db.exec(`delete from clients where false;delete from auth.users where id='${A}'`);for(const x of ['mei_config','mei_notas_fiscais','mei_nf_itens','mei_das','ai_drafts','ai_usage','mei_descricoes'])eq((await q(`select count(*)::int n from ${x}`))[0].n,0)});
+expect(falhas).toEqual([]);
+console.info(`${casos} casos de banco e descrição`);
+}, 60000);

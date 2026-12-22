@@ -1,4 +1,7 @@
 import React, { useState, useMemo } from 'react';
+import { notify } from '@/context/ToastContext';
+import { useMeiConfig } from '@/features/mei/useMeiConfig';
+import { cnpjValido, cpfValido, limparDocumento } from '@/lib/mei/documento';
 import { 
   Plus, 
   Building2, 
@@ -59,7 +62,8 @@ const ClientManagement: React.FC<ClientManagementProps> = ({
   const [deletingClient, setDeletingClient] = useState<Client | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [formData, setFormData] = useState({ name: '', company: '', contact: '', xp: 0, status: 'Ativo' });
+  const [formData, setFormData] = useState({ name: '', company: '', contact: '', xp: 0, status: 'Ativo', tipo: '', documento: '' });
+  const mei = useMeiConfig();
 
   // Compute per-client financial & overdue invoice summary
   const getClientFinancials = useMemo(() => {
@@ -153,13 +157,20 @@ const ClientManagement: React.FC<ClientManagementProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const { tipo, documento, ...base } = formData;
+    const doc = limparDocumento(documento);
+    if (mei && doc && !(tipo === 'PF' ? cpfValido(doc) : tipo === 'PJ' ? cnpjValido(doc) : cpfValido(doc) || cnpjValido(doc))) {
+      notify.error('CPF ou CNPJ inválido. Confira os dígitos.');
+      return;
+    }
+    const dados = mei ? { ...base, tipo: (tipo || null) as Client['tipo'], documento: doc || null } : base;
     if (editingClient) {
-      onUpdateClient(editingClient.id, formData);
+      onUpdateClient(editingClient.id, dados);
       setEditingClient(null);
     } else {
-      onAddClient(formData);
+      onAddClient(dados);
     }
-    setFormData({ name: '', company: '', contact: '', xp: 0, status: 'Ativo' });
+    setFormData({ name: '', company: '', contact: '', xp: 0, status: 'Ativo', tipo: '', documento: '' });
     setShowForm(false);
   };
 
@@ -170,7 +181,9 @@ const ClientManagement: React.FC<ClientManagementProps> = ({
       company: client.company,
       contact: client.contact || '',
       xp: client.xp || 0,
-      status: client.status || 'Ativo'
+      status: client.status || 'Ativo',
+      tipo: client.tipo ?? '',
+      documento: client.documento ?? ''
     });
     setShowForm(true);
   };
@@ -264,7 +277,7 @@ const ClientManagement: React.FC<ClientManagementProps> = ({
           <button
             onClick={() => {
               setEditingClient(null);
-              setFormData({ name: '', company: '', contact: '', xp: 0, status: 'Ativo' });
+              setFormData({ name: '', company: '', contact: '', xp: 0, status: 'Ativo', tipo: '', documento: '' });
               setShowForm(!showForm);
             }}
             className="bg-[var(--primary-color)] hover:brightness-110 text-white px-5 py-2.5 rounded-xl font-black uppercase text-[11px] tracking-wide transition-all shadow-[0_4px_16px_var(--primary-shadow)] flex items-center gap-2 active:scale-95 cursor-pointer"
@@ -423,6 +436,23 @@ const ClientManagement: React.FC<ClientManagementProps> = ({
                 </div>
               </div>
             </div>
+
+            {mei && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-5">
+                <div>
+                  <label className="block text-[11px] font-black text-slate-400 mb-2 uppercase tracking-wide">Quem contrata</label>
+                  <select value={formData.tipo} onChange={e => setFormData({ ...formData, tipo: e.target.value })} className="w-full bg-slate-950/80 border border-slate-800 rounded-2xl px-4 py-3.5 text-xs text-slate-100 focus:outline-none focus:border-[var(--primary-color)] transition-all placeholder:text-slate-600 shadow-inner cursor-pointer">
+                    <option value="">Não informado</option>
+                    <option value="PF">Pessoa física</option>
+                    <option value="PJ">Empresa</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-black text-slate-400 mb-2 uppercase tracking-wide">CPF ou CNPJ</label>
+                  <input type="text" value={formData.documento} onChange={e => setFormData({ ...formData, documento: e.target.value })} placeholder="Opcional" className="w-full bg-slate-950/80 border border-slate-800 rounded-2xl px-4 py-3.5 text-xs text-slate-100 focus:outline-none focus:border-[var(--primary-color)] transition-all placeholder:text-slate-600 shadow-inner" />
+                </div>
+              </div>
+            )}
 
             <div className="mt-8 flex gap-4">
               <button 

@@ -1,1 +1,1 @@
-export type DashboardTab = 'kanban' | 'finance' | 'clients' | 'dashboard' | 'settings' | 'budgets';
+export type DashboardTab = 'kanban' | 'finance' | 'clients' | 'dashboard' | 'settings' | 'budgets' | 'mei';

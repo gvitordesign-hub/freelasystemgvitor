@@ -1,7 +1,7 @@
 import React from 'react';
 import { APP_NAME } from '@/config/brand';
 import BriffyLogo from '@/components/brand/BriffyLogo';
-import { LayoutDashboard, Users, DollarSign, Trophy, Settings, X, ChevronLeft, ChevronRight, Calculator } from 'lucide-react';
+import { LayoutDashboard, Users, DollarSign, Trophy, Settings, X, ChevronLeft, ChevronRight, Calculator, ReceiptText } from 'lucide-react';
 import { DashboardTab } from './types';
 
 interface SidebarProps {
@@ -104,6 +104,7 @@ const Sidebar: React.FC<SidebarProps> = ({ activeTab, isSidebarOpen, isMobileMen
         <NavItem icon={<Trophy size={19} />} label="Agenda" active={activeTab === 'kanban'} collapsed={!isSidebarOpen} onClick={() => onNavigate('kanban')} />
         <NavItem icon={<DollarSign size={19} />} label="Fluxo" active={activeTab === 'finance'} collapsed={!isSidebarOpen} onClick={() => onNavigate('finance')} />
         <NavItem icon={<Calculator size={19} />} label="Propostas" active={activeTab === 'budgets'} collapsed={!isSidebarOpen} onClick={() => onNavigate('budgets')} />
+        <NavItem icon={<ReceiptText size={19} />} label="MEI" active={activeTab === 'mei'} collapsed={!isSidebarOpen} onClick={() => onNavigate('mei')} />
         <NavItem icon={<Users size={19} />} label="Clientes" active={activeTab === 'clients'} collapsed={!isSidebarOpen} onClick={() => onNavigate('clients')} />
         <NavItem icon={<Settings size={19} />} label="Configurações" active={activeTab === 'settings'} collapsed={!isSidebarOpen} onClick={() => onNavigate('settings')} />
       </nav>

@@ -86,6 +86,8 @@ export interface Client {
   notes?: string;
   xp?: number;
   status?: string;
+  tipo?: 'PF' | 'PJ' | null; // usado pelo módulo MEI
+  documento?: string | null;
 }
 
 export interface DeliverableItem {
@@ -125,6 +127,11 @@ export interface Transaction {
   method?: string; // forma de pagamento (PIX, transferência...)
   abatement?: boolean; // pagamento parcial de uma nota (nota segue pendente)
   clientId?: string | null; // cliente de um lançamento manual (sem demanda/nota)
+  // Módulo MEI
+  natureza?: import('./lib/mei/tipos').Natureza | null;
+  contaOrigem?: import('./lib/mei/tipos').Conta | null;
+  dedutivel?: boolean;
+  comprovantePath?: string | null;
 }
 
 export interface SocialLink {

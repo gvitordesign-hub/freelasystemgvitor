@@ -109,6 +109,9 @@ const FinanceDashboard: React.FC<FinanceDashboardProps> = ({
         category: values.category,
         date: values.date,
         ...(values.clientId !== undefined ? { clientId: values.clientId } : {}),
+        ...(values.natureza !== undefined ? { natureza: values.natureza } : {}),
+        ...(values.contaOrigem !== undefined ? { contaOrigem: values.contaOrigem } : {}),
+        ...(values.dedutivel !== undefined ? { dedutivel: values.dedutivel } : {}),
         ...(locked ? {} : { value: values.value, status: values.status, type: values.type })
       });
     } else {
