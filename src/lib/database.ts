@@ -1,6 +1,5 @@
 
 import { supabase } from './supabase';
-import { meiApi } from './mei/api';
 import { getLocalDateString } from '../utils/dateUtils';
 import { Client, Task, Transaction, Album, Service, Budget, Invoice, Reminder, UserStats, AppState, Holiday, AccountPlan } from '../types';
 
@@ -83,9 +82,7 @@ const mapTransaction = (t: any): Transaction => ({
     taskId: t.task_id,
     invoiceId: t.invoice_id,
     clientId: t.client_id ?? null,
-    abatement: !!t.abatement,
-    contaOrigem: t.conta_origem ?? null,
-    comprovantePath: t.comprovante_path ?? null
+    abatement: !!t.abatement
 }) as Transaction;
 
 const mapInvoice = (i: any): Invoice => ({
@@ -97,8 +94,6 @@ const mapInvoice = (i: any): Invoice => ({
 }) as Invoice;
 
 export const db = {
-    mei: meiApi,
-
     // Clients
     clients: {
         async list() {
@@ -240,10 +235,6 @@ export const db = {
                 method: tx.method,
                 abatement: tx.abatement,
                 client_id: tx.clientId || undefined,
-                natureza: tx.natureza || undefined,
-                conta_origem: tx.contaOrigem || undefined,
-                dedutivel: tx.dedutivel,
-                comprovante_path: tx.comprovantePath || undefined,
                 user_id: userId
             };
             Object.keys(payload).forEach(k => payload[k] === undefined && delete payload[k]);
@@ -260,10 +251,6 @@ export const db = {
             if (tx.invoiceId !== undefined) { transformed.invoice_id = tx.invoiceId; delete transformed.invoiceId; }
             if (tx.clientId !== undefined) { transformed.client_id = tx.clientId || null; }
             delete transformed.clientId;
-            if (tx.contaOrigem !== undefined) transformed.conta_origem = tx.contaOrigem;
-            delete transformed.contaOrigem;
-            if (tx.comprovantePath !== undefined) transformed.comprovante_path = tx.comprovantePath;
-            delete transformed.comprovantePath;
             if (transformed.date && transformed.date.includes('T')) {
                 transformed.date = transformed.date.split('T')[0];
             }
@@ -429,8 +416,7 @@ export const db = {
         async exportData(): Promise<Record<string, unknown>> {
             const userId = await getUserId();
             const tables = ['user_settings', 'account_plans', 'clients', 'services', 'tasks', 'invoices',
-                'transactions', 'budgets', 'reminders', 'holidays', 'albums', 'portfolio_assets',
-                'mei_config', 'mei_service_templates', 'mei_notas_fiscais', 'mei_nf_itens', 'mei_descricoes', 'mei_das'];
+                'transactions', 'budgets', 'reminders', 'holidays', 'albums', 'portfolio_assets'];
             const result: Record<string, unknown> = { exported_at: new Date().toISOString(), user_id: userId };
             for (const table of tables) {
                 const { data, error } = await supabase.from(table).select('*').eq('user_id', userId);
@@ -442,9 +428,6 @@ export const db = {
 
         // Apaga a conta e todos os dados dela. Sem volta. A conta "Dono" é recusada pelo banco.
         async deleteMine(): Promise<void> {
-            const plan = await db.account.plan();
-            // A conta do dono é recusada pelo banco: não apagar arquivos antes disso
-            if (plan?.planId !== 'owner') await meiApi.apagarArquivos();
             const { error } = await supabase.rpc('delete_my_account');
             if (error) throw error;
         }

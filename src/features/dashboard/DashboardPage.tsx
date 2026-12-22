@@ -1,6 +1,4 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from 'react';
-import MeiAviso from '@/features/mei/MeiAviso';
-import { registrarTrabalho } from '@/features/mei/registrar';
 import { APP_NAME } from '@/config/brand';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
@@ -25,6 +23,7 @@ const ClientManagement = lazy(() => import('@/features/clients/ClientManagement'
 const SettingsView = lazy(() => import('@/features/settings/SettingsView'));
 const BudgetBuilder = lazy(() => import('@/features/budgets/BudgetBuilder'));
 const CommandCenter = lazy(() => import('@/features/dashboard/CommandCenter'));
+const DeclaracaoView = lazy(() => import('@/features/declaracao/DeclaracaoView'));
 const TaskModal = lazy(() => import('@/components/modals/TaskModal'));
 const QuickTaskModal = lazy(() => import('@/components/modals/QuickTaskModal'));
 const PaymentModal = lazy(() => import('@/components/modals/PaymentModal'));
@@ -32,7 +31,6 @@ const ProjectNoteModal = lazy(() => import('@/components/modals/ProjectNoteModal
 const BriefingModal = lazy(() => import('@/components/modals/BriefingModal'));
 const OnboardingModal = lazy(() => import('@/components/modals/OnboardingModal'));
 const TransactionModal = lazy(() => import('@/components/modals/TransactionModal'));
-const MeiView = lazy(() => import('@/features/mei/MeiView'));
 
 // Cada aba tem seu endereço: atualizar a página (F5) mantém a tela e os links funcionam
 export const TAB_PATHS: Record<DashboardTab, string> = {
@@ -40,9 +38,9 @@ export const TAB_PATHS: Record<DashboardTab, string> = {
   kanban: '/agenda',
   finance: '/financeiro',
   budgets: '/propostas',
+  declaracao: '/declaracao',
   clients: '/clientes',
-  settings: '/configuracoes',
-  mei: '/mei'
+  settings: '/configuracoes'
 };
 const tabFromPath = (pathname: string): DashboardTab => {
   const hit = (Object.entries(TAB_PATHS) as [DashboardTab, string][]).find(([, path]) => pathname.startsWith(path));
@@ -584,12 +582,6 @@ const DashboardPage: React.FC = () => {
         return { ...prev, tasks: [...prev.tasks, newTask] };
       });
 
-      const cliente = stateRef.current.clients.find(c => c.id === newTask.clientId);
-      registrarTrabalho({
-        ref: { taskId: newTask.id }, texto: newTask.title, categoria: newTask.category,
-        data: newTask.date || getLocalDateString(), cliente: cliente?.company || cliente?.name
-      });
-
       if (initialStatus === 'Concluído') {
         setPendingPaymentTask(newTask);
       }
@@ -607,9 +599,6 @@ const DashboardPage: React.FC = () => {
         transactions: [...prev.transactions, newTx]
       }));
       toast.success('Lançamento registrado.');
-      if (newTx.type === 'Entrada' && !newTx.taskId && !newTx.invoiceId && (newTx.natureza === 'RECEITA_MEI' || newTx.natureza === 'SERVICO_PF')) {
-        registrarTrabalho({ ref: { transactionId: newTx.id }, texto: newTx.description, categoria: newTx.category, data: newTx.date });
-      }
     } catch (e) {
       console.error('Error adding transaction:', e);
       toast.error(errorMessage(e, 'Não foi possível registrar o lançamento.'), () => addTransaction(tx));
@@ -1022,10 +1011,10 @@ const DashboardPage: React.FC = () => {
   const anyModalOpen = isTaskModalOpen || isQuickTaskModalOpen || isTransactionModalOpen || !!pendingPaymentTask || !!selectedClientForInvoice || showBriefing || needsOnboarding;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || anyModalOpen || document.querySelector('[data-modal]')) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || anyModalOpen) return;
       const el = e.target as HTMLElement | null;
       if (el && (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || el.isContentEditable)) return;
-      const tabs: DashboardTab[] = ['dashboard', 'kanban', 'finance', 'budgets', 'clients', 'settings', 'mei'];
+      const tabs: DashboardTab[] = ['dashboard', 'kanban', 'finance', 'budgets', 'clients', 'settings', 'declaracao'];
       if (e.key === 'n' || e.key === 'N') { e.preventDefault(); setEditingTask(null); setIsTaskModalOpen(true); }
       else if (e.key === 'd' || e.key === 'D') { e.preventDefault(); setIsTransactionModalOpen(true); }
       else if (/^[1-7]$/.test(e.key)) { e.preventDefault(); handleNavigate(tabs[Number(e.key) - 1]); }
@@ -1045,12 +1034,6 @@ const DashboardPage: React.FC = () => {
 
   const renderContent = () => {
     switch (activeTab) {
-      case 'mei':
-        return <MeiView
-          dados={{ clients: state.clients, tasks: state.tasks, invoices: state.invoices, transactions: state.transactions }}
-          feriados={state.holidays}
-          onRecarregar={() => fetchData(true)}
-        />;
       case 'kanban':
         return <KanbanBoard
           tasks={state.tasks}
@@ -1094,6 +1077,8 @@ const DashboardPage: React.FC = () => {
             onViewInvoice={setSelectedClientForInvoice}
           />
         );
+      case 'declaracao':
+        return <DeclaracaoView transactions={state.transactions} tasks={state.tasks} />;
       case 'budgets':
         return <BudgetBuilder
           clients={state.clients}
@@ -1298,7 +1283,6 @@ const DashboardPage: React.FC = () => {
           onClose={() => setSelectedClientForInvoice(null)}
         />
       }
-      <MeiAviso />
       {
         isTransactionModalOpen && (
           <TransactionModal

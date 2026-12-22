@@ -1,5 +1,7 @@
 # SPEC: módulo MEI & Auditoria (Briffy)
 
+> **Suspenso em 22/12/2026:** o módulo descrito aqui foi retirado do app a pedido do dono. No lugar ficou só a tela Declaração. As migrações continuam aplicadas no banco.
+
 Versão 6, de 2026-12-22 (caixa sem avisos repetidos, adaptador de IA antecipado e tokens visuais; separa criação autoral de serviço técnico; inclui descrição automática e matriz de CNAE, seção 5.1, e emissão assistida, seção 5.2). Estado: **fase 1 em andamento**: migrações aplicadas em 2026-12-22; motor, descrição, adaptador e testes prontos; telas por fazer.
 Contexto e motivos: [docs/MODULO_MEI_ESTUDO.md](docs/MODULO_MEI_ESTUDO.md). Em caso de diferença, vale este arquivo.
 
