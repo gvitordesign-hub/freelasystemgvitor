@@ -1,4 +1,6 @@
 import React, { useState, useMemo } from 'react';
+import { notify } from '@/context/ToastContext';
+import { cnpjValido, cpfValido, formatarDocumento, limparDocumento } from '@/lib/documento';
 import { 
   Plus, 
   Building2, 
@@ -59,7 +61,7 @@ const ClientManagement: React.FC<ClientManagementProps> = ({
   const [deletingClient, setDeletingClient] = useState<Client | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [formData, setFormData] = useState({ name: '', company: '', contact: '', xp: 0, status: 'Ativo' });
+  const [formData, setFormData] = useState({ name: '', company: '', contact: '', xp: 0, status: 'Ativo', tipo: '', documento: '' });
 
   // Compute per-client financial & overdue invoice summary
   const getClientFinancials = useMemo(() => {
@@ -153,13 +155,20 @@ const ClientManagement: React.FC<ClientManagementProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const documento = limparDocumento(formData.documento);
+    const tipo = (formData.tipo || (cpfValido(documento) ? 'PF' : cnpjValido(documento) ? 'PJ' : null)) as Client['tipo'];
+    if (documento && !(tipo === 'PF' ? cpfValido(documento) : tipo === 'PJ' && cnpjValido(documento))) {
+      notify.error('CPF ou CNPJ inválido para o tipo escolhido. Confira os dígitos.');
+      return;
+    }
+    const dados = { ...formData, tipo, documento: documento || null };
     if (editingClient) {
-      onUpdateClient(editingClient.id, formData);
+      onUpdateClient(editingClient.id, dados);
       setEditingClient(null);
     } else {
-      onAddClient(formData);
+      onAddClient(dados);
     }
-    setFormData({ name: '', company: '', contact: '', xp: 0, status: 'Ativo' });
+    setFormData({ name: '', company: '', contact: '', xp: 0, status: 'Ativo', tipo: '', documento: '' });
     setShowForm(false);
   };
 
@@ -170,7 +179,9 @@ const ClientManagement: React.FC<ClientManagementProps> = ({
       company: client.company,
       contact: client.contact || '',
       xp: client.xp || 0,
-      status: client.status || 'Ativo'
+      status: client.status || 'Ativo',
+      tipo: client.tipo ?? '',
+      documento: formatarDocumento(client.documento)
     });
     setShowForm(true);
   };
@@ -264,7 +275,7 @@ const ClientManagement: React.FC<ClientManagementProps> = ({
           <button
             onClick={() => {
               setEditingClient(null);
-              setFormData({ name: '', company: '', contact: '', xp: 0, status: 'Ativo' });
+              setFormData({ name: '', company: '', contact: '', xp: 0, status: 'Ativo', tipo: '', documento: '' });
               setShowForm(!showForm);
             }}
             className="bg-[var(--primary-color)] hover:brightness-110 text-white px-5 py-2.5 rounded-xl font-black uppercase text-[11px] tracking-wide transition-all shadow-[0_4px_16px_var(--primary-shadow)] flex items-center gap-2 active:scale-95 cursor-pointer"
@@ -421,6 +432,21 @@ const ClientManagement: React.FC<ClientManagementProps> = ({
                     <ChevronRight size={18} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-600 pointer-events-none rotate-90" />
                   </div>
                 </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-5">
+              <div>
+                <label htmlFor="cliente-tipo" className="block text-[11px] font-black text-slate-400 mb-2 uppercase tracking-wide">Quem contrata</label>
+                <select id="cliente-tipo" value={formData.tipo} onChange={e => setFormData({ ...formData, tipo: e.target.value })} className="w-full bg-slate-950/80 border border-slate-800 rounded-2xl px-4 py-3.5 text-xs text-slate-100 focus:outline-none focus:border-[var(--primary-color)] transition-all placeholder:text-slate-600 shadow-inner cursor-pointer">
+                  <option value="">Não informado</option>
+                  <option value="PF">Pessoa física</option>
+                  <option value="PJ">Empresa</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="cliente-documento" className="block text-[11px] font-black text-slate-400 mb-2 uppercase tracking-wide">CPF ou CNPJ</label>
+                <input id="cliente-documento" type="text" value={formData.documento} onChange={e => setFormData({ ...formData, documento: e.target.value })} placeholder="Opcional, usado no relatório anual" className="w-full bg-slate-950/80 border border-slate-800 rounded-2xl px-4 py-3.5 text-xs text-slate-100 focus:outline-none focus:border-[var(--primary-color)] transition-all placeholder:text-slate-600 shadow-inner" />
               </div>
             </div>
 

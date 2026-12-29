@@ -1,5 +1,5 @@
 import React from 'react';
-import { origem, porCliente, porOrigem } from '@/lib/declaracao';
+import { origem, porCliente, porOrigem, type RelatorioDeVendas } from '@/lib/declaracao';
 import type { Client, Invoice, Task, Transaction } from '@/types';
 import { getLocalDateString } from '@/utils/dateUtils';
 
@@ -15,6 +15,11 @@ interface Props {
   clients: Client[];
   businessName?: string;
   abertura: string | null;
+  /** relatório de vendas: resumo por tipo de cliente, tabela de clientes e vendas a receber */
+  vendas?: RelatorioDeVendas;
+  /** filtros aplicados, para um relatório parcial não ser confundido com o total do ano */
+  filtros?: string;
+  detalhar?: boolean;
 }
 
 const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -38,7 +43,9 @@ const CSS = `
   #printable-area .cliente { margin-top: 7mm; }
 }`;
 
-const RelatorioImpresso: React.FC<Props> = ({ titulo, entradas, despesas, transactions, tasks, invoices, clients, businessName, abertura }) => {
+const H2: React.CSSProperties = { fontSize: '12pt', fontWeight: 700, margin: '6mm 0 1mm' };
+
+const RelatorioImpresso: React.FC<Props> = ({ titulo, entradas, despesas, transactions, tasks, invoices, clients, businessName, abertura, vendas, filtros, detalhar = true }) => {
   const soma = (l: Transaction[]) => l.reduce((s, t) => s + Math.round((Number(t.value) || 0) * 100), 0) / 100;
   const total = soma(entradas);
   const partes = porOrigem(entradas, abertura);
@@ -50,16 +57,52 @@ const RelatorioImpresso: React.FC<Props> = ({ titulo, entradas, despesas, transa
       <style>{CSS}</style>
       <h1 style={{ fontSize: '16pt', fontWeight: 700 }}>{titulo}</h1>
       <p style={{ color: '#555' }}>{businessName ? `${businessName} · ` : ''}Gerado em {dia(getLocalDateString())}. Dinheiro que entrou no fluxo de caixa, pela data do pagamento.</p>
+      {filtros && <p style={{ fontWeight: 700 }}>Relatório parcial. Filtros: {filtros}</p>}
       <p style={{ fontSize: '13pt', fontWeight: 700, margin: '4mm 0' }}>Total recebido: {brl(total)}</p>
       {despesas && <p style={{ marginBottom: '4mm' }}>Despesas: {brl(soma(despesas))} · Saldo: {brl(total - soma(despesas))}</p>}
       {abertura && <p>Pelo MEI: {brl(partes.MEI)} · pelo CPF: {brl(partes.CPF)} · falta marcar: {brl(partes['Falta marcar'])}</p>}
 
-      <table style={{ maxWidth: '80mm' }}>
+      {vendas && (
+        <>
+          <h2 style={H2}>Resumo</h2>
+          <table style={{ maxWidth: '120mm' }}>
+            <tbody>
+              <tr><td>Recebido de empresas (CNPJ)</td><td className="num">{brl(vendas.recebido.PJ)}</td></tr>
+              <tr><td>Recebido de pessoas físicas (CPF)</td><td className="num">{brl(vendas.recebido.PF)}</td></tr>
+              <tr><td>Recebido sem tipo de cliente informado</td><td className="num">{brl(vendas.recebido.nao)}</td></tr>
+              <tr style={{ fontWeight: 700 }}><td>Total recebido</td><td className="num">{brl(vendas.recebido.total)}</td></tr>
+              <tr><td>Serviços feitos no período e ainda não recebidos</td><td className="num">{brl(vendas.aberto)}</td></tr>
+            </tbody>
+          </table>
+          <p style={{ color: '#555', marginTop: '2mm' }}>No imposto de renda do CPF vale a data do recebimento. Na declaração do MEI (DASN), confirme com um contador se os serviços ainda não recebidos também entram.</p>
+
+          <h2 style={H2}>Recebido por mês</h2>
+          <table>
+            <thead><tr><th>Mês</th><th className="num">Empresas</th><th className="num">Pessoas físicas</th><th className="num">Não informado</th><th className="num">Total</th></tr></thead>
+            <tbody>
+              {vendas.meses.map(m => <tr key={m.mes}><td>{m.mes}</td><td className="num">{brl(m.PJ)}</td><td className="num">{brl(m.PF)}</td><td className="num">{brl(m.nao)}</td><td className="num">{brl(m.total)}</td></tr>)}
+              <tr style={{ fontWeight: 700 }}><td>Total</td><td className="num">{brl(vendas.recebido.PJ)}</td><td className="num">{brl(vendas.recebido.PF)}</td><td className="num">{brl(vendas.recebido.nao)}</td><td className="num">{brl(vendas.recebido.total)}</td></tr>
+            </tbody>
+          </table>
+
+          <h2 style={H2}>Clientes ({vendas.clientes.filter(c => c.id).length})</h2>
+          <table>
+            <thead><tr><th>Cliente</th><th>Tipo</th><th>CPF/CNPJ</th><th className="num">Pagamentos</th><th className="num">Recebido</th><th className="num">A receber</th></tr></thead>
+            <tbody>
+              {vendas.clientes.map(c => <tr key={c.id}><td>{c.nome}</td><td>{c.tipo || 'Não informado'}</td><td style={{ whiteSpace: 'nowrap' }}>{c.documento || 'Não informado'}</td><td className="num">{c.pagamentos}</td><td className="num">{brl(c.recebido)}</td><td className="num">{brl(c.aberto)}</td></tr>)}
+              <tr style={{ fontWeight: 700 }}><td colSpan={3}>Total</td><td className="num">{vendas.entradas.length}</td><td className="num">{brl(vendas.recebido.total)}</td><td className="num">{brl(vendas.aberto)}</td></tr>
+            </tbody>
+          </table>
+          {detalhar && grupos.length > 0 && <h2 style={{ ...H2, marginTop: '9mm' }}>Pagamentos recebidos, por cliente</h2>}
+        </>
+      )}
+
+      {!vendas && <table style={{ maxWidth: '80mm' }}>
         <thead><tr><th>Mês</th><th className="num">Recebido</th></tr></thead>
         <tbody>{meses.map(m => <tr key={m.mes}><td>{m.mes}</td><td className="num">{brl(m.recebido)}</td></tr>)}</tbody>
-      </table>
+      </table>}
 
-      {grupos.map(g => (
+      {detalhar && grupos.map(g => (
         <section key={g.id} className="cliente">
           <h2 style={{ display: 'flex', justifyContent: 'space-between', gap: '6mm', fontSize: '11.5pt', fontWeight: 700 }}>
             <span>{g.nome}</span><span style={{ whiteSpace: 'nowrap' }}>{brl(g.total)}</span>
@@ -83,6 +126,20 @@ const RelatorioImpresso: React.FC<Props> = ({ titulo, entradas, despesas, transa
           ))}
         </section>
       ))}
+
+      {detalhar && vendas && vendas.abertas.length > 0 && (
+        <section className="cliente">
+          <h2 style={{ display: 'flex', justifyContent: 'space-between', gap: '6mm', fontSize: '11.5pt', fontWeight: 700 }}>
+            <span>Serviços feitos e ainda não recebidos</span><span style={{ whiteSpace: 'nowrap' }}>{brl(vendas.aberto)}</span>
+          </h2>
+          <table>
+            <thead><tr><th className="data">Feito em</th><th>Cliente</th><th>Serviço</th><th className="num">Falta receber</th></tr></thead>
+            <tbody>{porCliente(vendas.abertas, transactions, tasks, invoices, clients).flatMap(g => g.pagamentos.map(({ tx, servico }) => (
+              <tr key={tx.id}><td className="data">{dia(tx.date)}</td><td>{g.nome}</td><td>{servico.replace(/^Pagamento da nota/, 'Saldo da nota')}</td><td className="num">{brl(tx.value)}</td></tr>
+            )))}</tbody>
+          </table>
+        </section>
+      )}
 
       {despesas && despesas.length > 0 && (
         <section className="cliente">

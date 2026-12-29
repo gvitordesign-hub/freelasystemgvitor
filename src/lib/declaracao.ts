@@ -1,6 +1,7 @@
 // Serviços recebidos e concluídos por mês, e a comparação com o teto do MEI.
 import type { Client, Invoice, Task, Transaction } from '@/types';
-import { buildFinanceIndex, clientIdOfTx } from '@/lib/finance';
+import { formatarDocumento } from '@/lib/documento';
+import { buildFinanceIndex, clientIdOfTx, isStandaloneForecast, pendingNoteRows } from '@/lib/finance';
 
 /** Categoria que tira uma entrada da soma (ajuda da família, reembolso...). */
 export const NAO_E_SERVICO = 'Pessoal (não é serviço)';
@@ -62,8 +63,7 @@ export const porCliente = (entradas: Transaction[], transacoes: Transaction[], t
     const c = clientes.get(clientIdOfTx(tx, idx) ?? '');
     const id = c?.id ?? '';
     if (!grupos.has(id)) {
-      const nome = c ? [c.name, c.company].filter((v, i, l) => v && l.indexOf(v) === i).join(' · ') : 'Sem cliente';
-      grupos.set(id, { id, nome, total: 0, pagamentos: [], notas: [] });
+      grupos.set(id, { id, nome: nomeDoCliente(c), total: 0, pagamentos: [], notas: [] });
     }
     const g = grupos.get(id)!;
     const task = tx.taskId ? idx.taskById.get(tx.taskId) : undefined;
@@ -99,10 +99,91 @@ export const resumo = (transacoes: Transaction[], tasks: Task[], ano: number) =>
   };
 };
 
-export const planilha = (transacoes: Transaction[], abertura: string | null) => {
+export interface FiltroRelatorio {
+  ano: number;
+  /** '01' a '12', ou vazio para o ano inteiro */
+  mes?: string;
+  /** id do cliente, 'sem' para entradas sem cliente, ou vazio para todos */
+  cliente?: string;
+  /** 'PJ', 'PF', 'nao' (não informado), ou vazio para todos */
+  tipo?: string;
+}
+export interface LinhaDeCliente { id: string; nome: string; tipo: string; documento: string; pagamentos: number; recebido: number; aberto: number }
+export interface RelatorioDeVendas {
+  entradas: Transaction[];
+  abertas: Transaction[];
+  meses: { mes: string; PJ: number; PF: number; nao: number; total: number }[];
+  clientes: LinhaDeCliente[];
+  recebido: { PJ: number; PF: number; nao: number; total: number };
+  aberto: number;
+}
+
+const nomeDoCliente = (c?: Client) => c ? [c.name, c.company].filter((v, i, l) => v && l.indexOf(v) === i).join(' · ') : 'Sem cliente';
+
+/**
+ * Vendas do ano: o que foi recebido (pela data do pagamento) e o que foi feito no ano e ainda falta receber.
+ * As linhas em aberto são as mesmas do Fluxo; trabalho não concluído fica de fora, porque ainda não é venda.
+ */
+export const relatorioDeVendas = (f: FiltroRelatorio, transacoes: Transaction[], tasks: Task[], invoices: Invoice[], clients: Client[]): RelatorioDeVendas => {
+  const idx = buildFinanceIndex(tasks, invoices, transacoes);
+  const clientes = new Map(clients.map(c => [c.id, c]));
+  const dono = (t: Transaction) => clientes.get(clientIdOfTx(t, idx) ?? '');
+  const chave = (c?: Client): 'PJ' | 'PF' | 'nao' => c?.tipo ?? 'nao';
+  const prefixo = f.mes ? `${f.ano}-${f.mes}` : `${f.ano}-`;
+  const passa = (t: Transaction) => {
+    if (!t.date.startsWith(prefixo)) return false;
+    const c = dono(t);
+    return (!f.cliente || (f.cliente === 'sem' ? !c : c?.id === f.cliente)) && (!f.tipo || chave(c) === f.tipo);
+  };
+  const entradas = entradasDoAno(transacoes, f.ano).filter(passa);
+  const abertas = [...pendingNoteRows(invoices, idx), ...transacoes.filter(t => isStandaloneForecast(t, idx) && t.category !== NAO_E_SERVICO)]
+    .filter(t => { const task = t.taskId ? idx.taskById.get(t.taskId) : undefined; return !task || task.status === 'Concluído'; })
+    .filter(passa)
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  const zero = () => ({ PJ: 0, PF: 0, nao: 0, total: 0 });
+  const porMes = new Map<string, ReturnType<typeof zero>>();
+  (f.mes ? [f.mes] : Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0'))).forEach(m => porMes.set(m, zero()));
+  const linhas = new Map<string, LinhaDeCliente>();
+  const linha = (t: Transaction) => {
+    const c = dono(t);
+    const id = c?.id ?? '';
+    if (!linhas.has(id)) linhas.set(id, { id, nome: nomeDoCliente(c), tipo: c?.tipo === 'PJ' ? 'Empresa' : c?.tipo === 'PF' ? 'Pessoa física' : '', documento: formatarDocumento(c?.documento), pagamentos: 0, recebido: 0, aberto: 0 });
+    return linhas.get(id)!;
+  };
+  const recebido = zero();
+  let aberto = 0;
+  entradas.forEach(t => {
+    const v = centavos(t.value);
+    const k = chave(dono(t));
+    const m = porMes.get(t.date.slice(5, 7))!;
+    m[k] += v; m.total += v; recebido[k] += v; recebido.total += v;
+    const l = linha(t);
+    l.recebido += v; l.pagamentos += 1;
+  });
+  abertas.forEach(t => { const v = centavos(t.value); aberto += v; linha(t).aberto += v; });
+  const reais = (o: ReturnType<typeof zero>) => ({ PJ: o.PJ / 100, PF: o.PF / 100, nao: o.nao / 100, total: o.total / 100 });
+  return {
+    entradas,
+    abertas,
+    meses: [...porMes].map(([m, v]) => ({ mes: `${m}/${f.ano}`, ...reais(v) })),
+    clientes: [...linhas.values()].map(l => ({ ...l, recebido: l.recebido / 100, aberto: l.aberto / 100 }))
+      .sort((a, b) => Number(!a.id) - Number(!b.id) || a.nome.localeCompare(b.nome, 'pt-BR')),
+    recebido: reais(recebido),
+    aberto: aberto / 100
+  };
+};
+
+export const planilha = (grupos: GrupoDoCliente[], clients: Client[], abertura: string | null) => {
   const celula = (v: string) => `"${(/^[=+\-@\t\r]/.test(v) ? `'${v}` : v).replace(/"/g, '""')}"`;
+  const clientes = new Map(clients.map(c => [c.id, c]));
+  const linhas = grupos.flatMap(g => g.pagamentos.map(p => ({ g, ...p }))).sort((a, b) => a.tx.date.localeCompare(b.tx.date));
   return '\uFEFF' + [
-    ['Data', 'Descrição', 'Categoria', 'Recebido por', 'Valor'],
-    ...transacoes.map(t => [t.date.slice(0, 10).split('-').reverse().join('/'), t.description, t.category ?? '', origem(t, abertura), Number(t.value).toFixed(2).replace('.', ',')])
+    ['Data', 'Cliente', 'Quem contrata', 'CPF/CNPJ', 'Serviço', 'Categoria', 'Recebido por', 'Valor'],
+    ...linhas.map(({ g, tx, servico }) => {
+      const c = clientes.get(g.id);
+      return [tx.date.slice(0, 10).split('-').reverse().join('/'), g.nome, c?.tipo === 'PJ' ? 'Empresa' : c?.tipo === 'PF' ? 'Pessoa física' : '',
+        formatarDocumento(c?.documento), servico, tx.category ?? '', origem(tx, abertura), Number(tx.value).toFixed(2).replace('.', ',')];
+    })
   ].map(l => l.map(celula).join(';')).join('\r\n');
 };

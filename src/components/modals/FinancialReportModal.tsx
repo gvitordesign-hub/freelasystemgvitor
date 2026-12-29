@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { Transaction, Client, Task, Invoice } from '../../types';
 import { formatDateBR, getLocalDateString } from '@/utils/dateUtils';
-import { buildFinanceIndex, isStandaloneForecast, receivables } from '@/lib/finance';
+import { buildFinanceIndex, clientIdOfTx, isStandaloneForecast, receivables } from '@/lib/finance';
 
 interface FinancialReportModalProps {
     transactions: Transaction[];
@@ -28,6 +28,8 @@ interface FinancialReportModalProps {
     businessName?: string;
     onClose: () => void;
 }
+
+const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
 const FinancialReportModal: React.FC<FinancialReportModalProps> = ({
     transactions,
@@ -45,15 +47,27 @@ const FinancialReportModal: React.FC<FinancialReportModalProps> = ({
         return getLocalDateString(); // Today
     });
 
+    const [clienteId, setClienteId] = useState('');
+    const idx = useMemo(() => buildFinanceIndex(tasks, invoices, transactions), [tasks, invoices, transactions]);
+    const hoje = new Date();
+    const dia = (a: number, m: number, d: number) => getLocalDateString(new Date(a, m, d));
+    const periodos: [string, string, string][] = [
+        ['Este mês', dia(hoje.getFullYear(), hoje.getMonth(), 1), dia(hoje.getFullYear(), hoje.getMonth() + 1, 0)],
+        ['Mês passado', dia(hoje.getFullYear(), hoje.getMonth() - 1, 1), dia(hoje.getFullYear(), hoje.getMonth(), 0)],
+        ['Este ano', dia(hoje.getFullYear(), 0, 1), dia(hoje.getFullYear(), 11, 31)],
+        ['Ano passado', dia(hoje.getFullYear() - 1, 0, 1), dia(hoje.getFullYear() - 1, 11, 31)]
+    ];
+    const periodoInvalido = !startDate || !endDate || startDate > endDate;
+
     const filteredTransactions = useMemo(() => {
         const startStr = startDate.split('T')[0];
         const endStr = endDate.split('T')[0];
 
         return transactions.filter(t => {
             const txDate = (t.date || '').split('T')[0];
-            return txDate >= startStr && txDate <= endStr;
+            return txDate >= startStr && txDate <= endStr && (!clienteId || clientIdOfTx(t, idx) === clienteId);
         }).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-    }, [transactions, startDate, endDate]);
+    }, [transactions, startDate, endDate, clienteId, idx]);
 
     const stats = useMemo(() => {
         const income = filteredTransactions
@@ -61,10 +75,10 @@ const FinancialReportModal: React.FC<FinancialReportModalProps> = ({
             .reduce((acc, curr) => acc + curr.value, 0);
 
         // Previsão: pendentes avulsos do período + restante de todas as notas em aberto
-        const fidx = buildFinanceIndex(tasks, invoices, transactions);
+        const notas = clienteId ? invoices.filter(i => i.clientId === clienteId) : invoices;
         const pendingIncome = filteredTransactions
-            .filter(t => isStandaloneForecast(t, fidx))
-            .reduce((acc, curr) => acc + curr.value, 0) + receivables(invoices, transactions, fidx).fromInvoices;
+            .filter(t => isStandaloneForecast(t, idx))
+            .reduce((acc, curr) => acc + curr.value, 0) + receivables(notas, transactions, idx).fromInvoices;
 
         const expenses = filteredTransactions
             .filter(t => t.type === 'Saída')
@@ -76,7 +90,7 @@ const FinancialReportModal: React.FC<FinancialReportModalProps> = ({
             expenses,
             balance: income - expenses
         };
-    }, [filteredTransactions, tasks, invoices, transactions]);
+    }, [filteredTransactions, invoices, transactions, clienteId, idx]);
 
     const categoryBreakdown = useMemo(() => {
         const categories: Record<string, { income: number; expense: number }> = {};
@@ -101,23 +115,7 @@ const FinancialReportModal: React.FC<FinancialReportModalProps> = ({
         window.print();
     };
 
-    const getClientName = (tx: Transaction) => {
-        if (tx.taskId) {
-            const task = tasks.find(t => t.id === tx.taskId);
-            if (task) {
-                const client = clients.find(c => c.id === task.clientId);
-                if (client) return client.name;
-            }
-        }
-        if (tx.invoiceId) {
-            const invoice = invoices.find(i => i.id === tx.invoiceId);
-            if (invoice) {
-                const client = clients.find(c => c.id === invoice.clientId);
-                if (client) return client.name;
-            }
-        }
-        return 'Geral';
-    };
+    const getClientName = (tx: Transaction) => clients.find(c => c.id === clientIdOfTx(tx, idx))?.name ?? 'Geral';
 
     const antigasPrimeiro = [...filteredTransactions].reverse();
 
@@ -130,6 +128,7 @@ const FinancialReportModal: React.FC<FinancialReportModalProps> = ({
             despesas={antigasPrimeiro.filter(t => t.type === 'Saída')}
             transactions={transactions} tasks={tasks} invoices={invoices} clients={clients}
             businessName={businessName} abertura={null}
+            filtros={clienteId ? `cliente ${clients.find(c => c.id === clienteId)?.name ?? ''}` : undefined}
         />
         <div className="print:hidden fixed inset-0 z-[100] flex items-center justify-center p-2 sm:p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200">
             <div className="bg-slate-900 border border-slate-800 w-full max-w-5xl h-[92dvh] max-h-[92dvh] rounded-3xl md:rounded-[2.5rem] shadow-2xl overflow-hidden flex flex-col animate-in zoom-in-95 duration-200">
@@ -149,7 +148,8 @@ const FinancialReportModal: React.FC<FinancialReportModalProps> = ({
                     <div className="flex items-center gap-2 self-end sm:self-auto">
                         <button
                             onClick={handlePrint}
-                            className="flex items-center gap-1.5 px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-white rounded-xl font-black text-[11px] uppercase tracking-wider transition-all border border-slate-700 cursor-pointer"
+                            disabled={periodoInvalido || !filteredTransactions.length}
+                            className="disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-white rounded-xl font-black text-[11px] uppercase tracking-wider transition-all border border-slate-700 cursor-pointer"
                         >
                             <Printer size={15} />
                             Imprimir / PDF
@@ -168,7 +168,18 @@ const FinancialReportModal: React.FC<FinancialReportModalProps> = ({
                 <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 space-y-6 md:space-y-8 custom-scrollbar">
 
                     {/* Filters */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div className="flex flex-wrap gap-2" role="group" aria-label="Período">
+                        {periodos.map(([nome, de, ate]) => {
+                            const ativo = startDate === de && endDate === ate;
+                            return (
+                                <button key={nome} type="button" aria-pressed={ativo} onClick={() => { setStartDate(de); setEndDate(ate); }}
+                                    className={`px-4 py-2.5 rounded-xl text-xs font-bold border cursor-pointer transition-colors ${ativo ? 'bg-slate-100 border-slate-100 text-slate-950' : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white'}`}>
+                                    {nome}
+                                </button>
+                            );
+                        })}
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                         <div className="space-y-2">
                             <label className="text-[11px] font-black text-slate-500 uppercase tracking-wide ml-1">Data Inicial</label>
                             <div className="relative">
@@ -193,35 +204,45 @@ const FinancialReportModal: React.FC<FinancialReportModalProps> = ({
                                 />
                             </div>
                         </div>
+                        <div className="space-y-2">
+                            <label htmlFor="relatorio-cliente" className="text-[11px] font-black text-slate-500 uppercase tracking-wide ml-1">Cliente</label>
+                            <select id="relatorio-cliente" value={clienteId} onChange={(e) => setClienteId(e.target.value)}
+                                className="w-full bg-slate-800 border border-slate-700 rounded-2xl px-4 py-3.5 text-slate-200 focus:outline-none focus:border-[var(--primary-color)] transition-all cursor-pointer">
+                                <option value="">Todos</option>
+                                {[...clients].sort((a, b) => a.name.localeCompare(b.name)).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                            </select>
+                        </div>
                     </div>
+
+                    {periodoInvalido && <p role="alert" className="text-sm text-rose-400">A data inicial precisa ser anterior à data final.</p>}
 
                     {/* Summary Stats */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
                         <div className="bg-slate-900 border border-slate-800 p-6 rounded-3xl">
                             <p className="text-slate-500 text-[11px] font-black uppercase tracking-wide mb-1">Total Recebido</p>
                             <div className="flex items-center gap-2">
-                                <span className="text-2xl font-black text-emerald-400">R$ {stats.income.toLocaleString()}</span>
+                                <span className="text-2xl font-black text-emerald-400">{brl(stats.income)}</span>
                                 <TrendingUp size={16} className="text-emerald-500" />
                             </div>
                         </div>
                         <div className="bg-slate-900 border border-slate-800 p-6 rounded-3xl">
                             <p className="text-slate-500 text-[11px] font-black uppercase tracking-wide mb-1">Total Despesas</p>
                             <div className="flex items-center gap-2">
-                                <span className="text-2xl font-black text-rose-400">R$ {stats.expenses.toLocaleString()}</span>
+                                <span className="text-2xl font-black text-rose-400">{brl(stats.expenses)}</span>
                                 <TrendingDown size={16} className="text-rose-500" />
                             </div>
                         </div>
                         <div className="bg-slate-900 border border-slate-800 p-6 rounded-3xl">
                             <p className="text-slate-500 text-[11px] font-black uppercase tracking-wide mb-1">Previsão Pendente</p>
                             <div className="flex items-center gap-2">
-                                <span className="text-2xl font-black text-amber-400">R$ {stats.pendingIncome.toLocaleString()}</span>
+                                <span className="text-2xl font-black text-amber-400">{brl(stats.pendingIncome)}</span>
                             </div>
                         </div>
                         <div className="bg-slate-900 border border-[var(--primary-color)]/30 p-6 rounded-3xl">
                             <p className="text-slate-500 text-[11px] font-black uppercase tracking-wide mb-1">Balanço Líquido</p>
                             <div className="flex items-center gap-2">
                                 <span className={`text-2xl font-black ${stats.balance >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                                    R$ {stats.balance.toLocaleString()}
+                                    {brl(stats.balance)}
                                 </span>
                                 <div className={`p-1 rounded-full ${stats.balance >= 0 ? 'bg-emerald-500/10 text-emerald-500' : 'bg-rose-500/10 text-rose-500'}`}>
                                     {stats.balance >= 0 ? <TrendingUp size={14} /> : <TrendingDown size={14} />}
@@ -244,7 +265,7 @@ const FinancialReportModal: React.FC<FinancialReportModalProps> = ({
                                             <div className="flex justify-between items-start mb-2">
                                                 <span className="text-sm font-bold text-slate-200 group-hover:text-white">{cat.name}</span>
                                                 <div className="text-right">
-                                                    <span className="text-xs font-bold block text-slate-400">Total: R$ {(cat.income + cat.expense).toLocaleString()}</span>
+                                                    <span className="text-xs font-bold block text-slate-400">Total: {brl((cat.income + cat.expense))}</span>
                                                 </div>
                                             </div>
                                             <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden flex">
@@ -258,8 +279,8 @@ const FinancialReportModal: React.FC<FinancialReportModalProps> = ({
                                                 />
                                             </div>
                                             <div className="flex justify-between mt-1 text-[11px] font-black uppercase tracking-tighter">
-                                                <span className="text-emerald-500">Entrada: R$ {cat.income.toLocaleString()}</span>
-                                                <span className="text-rose-500">Saída: R$ {cat.expense.toLocaleString()}</span>
+                                                <span className="text-emerald-500">Entrada: {brl(cat.income)}</span>
+                                                <span className="text-rose-500">Saída: {brl(cat.expense)}</span>
                                             </div>
                                         </div>
                                     ))}
@@ -301,7 +322,7 @@ const FinancialReportModal: React.FC<FinancialReportModalProps> = ({
                                                         </div>
                                                     </td>
                                                     <td className={`px-6 py-4 text-right font-black ${tx.type === 'Entrada' ? 'text-emerald-400' : 'text-rose-400'}`}>
-                                                        {tx.type === 'Entrada' ? '+' : '-'} R$ {tx.value.toLocaleString()}
+                                                        {tx.type === 'Entrada' ? '+' : '-'} {brl(tx.value)}
                                                     </td>
                                                 </tr>
                                             ))}

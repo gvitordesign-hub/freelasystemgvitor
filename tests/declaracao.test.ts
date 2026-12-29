@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { entradasDoAno, NAO_E_SERVICO, planilha, porCliente, porOrigem, resumo, situacao, tetoDoAno } from '@/lib/declaracao';
+import { entradasDoAno, NAO_E_SERVICO, planilha, porCliente, porOrigem, relatorioDeVendas, resumo, situacao, tetoDoAno } from '@/lib/declaracao';
+import { cnpjValido, cpfValido, formatarDocumento } from '@/lib/documento';
 import type { Client, Invoice, Task, Transaction } from '@/types';
 
 const t = (value: number, date: string, extra: Partial<Transaction> = {}) =>
@@ -45,7 +46,28 @@ describe('declaração', () => {
     expect(g[1].notas.map(n => n.servicos.map(s => s.title))).toEqual([['Painel']]);
   });
 
+  it('relatório de vendas: separa por tipo, soma o que falta receber e respeita os filtros', () => {
+    const cli = [{ id: 'e', name: 'Empresa X', company: '', tipo: 'PJ', documento: '11222333000181' }, { id: 'p', name: 'Pessoa Y', company: '', tipo: 'PF' }] as Client[];
+    const inv = [{ id: 'n', clientId: 'e', title: 'N', status: 'Pendente', createdAt: '2027-01-01' }] as Invoice[];
+    const tk = [{ id: '1', title: 'A', invoiceId: 'n', clientId: 'e', value: 100, status: 'Concluído', date: '2027-01-02' },
+      { id: '2', title: 'B', invoiceId: 'n', clientId: 'e', value: 200, status: 'Concluído', date: '2027-02-02' },
+      { id: '3', title: 'C', invoiceId: 'n', clientId: 'e', value: 50, status: 'Pendente', date: '2027-03-02' }] as Task[];
+    const tx = [t(100, '2027-01-20', { invoiceId: 'n', abatement: true }), t(30.1, '2027-02-20', { clientId: 'p' }), t(7, '2027-02-21'), t(99, '2026-12-31')];
+    const rel = (x = {}) => relatorioDeVendas({ ano: 2027, ...x }, tx, tk, inv, cli);
+    expect(rel().recebido).toEqual({ PJ: 100, PF: 30.1, nao: 7, total: 137.1 });
+    expect(rel().aberto).toBe(200);
+    expect(rel().meses).toHaveLength(12);
+    expect(rel().clientes.map(c => [c.nome, c.documento, c.recebido, c.aberto])).toEqual([['Empresa X', '11.222.333/0001-81', 100, 200], ['Pessoa Y', '', 30.1, 0], ['Sem cliente', '', 7, 0]]);
+    expect(rel({ mes: '02' }).recebido.total).toBe(37.1);
+    expect([rel({ tipo: 'PJ' }).recebido.total, rel({ cliente: 'p' }).recebido.total, rel({ cliente: 'sem' }).recebido.total]).toEqual([100, 30.1, 7]);
+  });
+
+  it('confere e formata CPF e CNPJ', () => {
+    expect([cpfValido('529.982.247-25'), cpfValido('111.111.111-11'), cnpjValido('11.222.333/0001-81'), cnpjValido('11.222.333/0001-80')]).toEqual([true, false, true, false]);
+    expect(formatarDocumento('52998224725')).toBe('529.982.247-25');
+  });
+
   it('não deixa texto da planilha virar fórmula', () => {
-    expect(planilha([t(5, '2027-01-01', { description: '=1+1' })], null)).toContain('"\'=1+1"');
+    expect(planilha(porCliente([t(5, '2027-01-01', { description: '=1+1' })], [], [], [], []), [], null)).toContain('"\'=1+1"');
   });
 });

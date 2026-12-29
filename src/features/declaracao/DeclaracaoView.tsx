@@ -1,9 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { Download, Printer } from 'lucide-react';
 import { db } from '@/lib/database';
-import RelatorioImpresso from './RelatorioImpresso';
-import { entradasDoAno, origem, planilha, porOrigem, resumo, situacao, tetoDoAno, NAO_E_SERVICO } from '@/lib/declaracao';
+import RelatorioAnual from './RelatorioAnual';
+import { entradasDoAno, origem, porOrigem, resumo, situacao, tetoDoAno, NAO_E_SERVICO } from '@/lib/declaracao';
 import type { Client, Invoice, Task, Transaction } from '@/types';
 import { getLocalDateString } from '@/utils/dateUtils';
 
@@ -19,7 +17,6 @@ interface Props {
 const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const cartao = 'bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5';
 const campo = 'bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white outline-none';
-const botao = 'inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold cursor-pointer disabled:opacity-50 bg-slate-800 border border-slate-700 text-slate-200';
 
 const SITUACAO = {
   ok: ['Dentro do teto', 'text-emerald-400', 'bg-emerald-500'],
@@ -30,7 +27,7 @@ const SITUACAO = {
 
 const DECLARACOES: [string, string, string][] = [
   ['DAS', 'Todo dia 20', 'Guia mensal do MEI. Paga mesmo sem faturar. Só existe depois de abrir o MEI.'],
-  ['Controle do mês', 'Até o dia 20 seguinte', 'Anote o que faturou e guarde notas e comprovantes. Use a planilha desta tela.'],
+  ['Controle do mês', 'Até o dia 20 seguinte', 'Anote o que faturou e guarde notas e comprovantes. Use o relatório desta tela.'],
   ['Nota fiscal', 'A cada serviço', 'Obrigatória para cliente com CNPJ. Para pessoa física, a partir de 2027, a DASN vale como documento, salvo se o cliente pedir.'],
   ['DASN-Simei', 'Até 31 de maio', 'Declaração anual do MEI, só com a parte do MEI do ano anterior (a de 2027 vai até 31/05/2028).'],
   ['Saída do MEI por excesso', 'Último dia útil do mês seguinte', 'Só se passar do teto: é o prazo para comunicar a Receita.'],
@@ -77,15 +74,6 @@ const DeclaracaoView: React.FC<Props> = ({ transactions, tasks, invoices, client
     await onUpdateTransaction(id, { natureza: natureza || null });
     setSalvando(null);
   };
-  const baixar = () => {
-    const url = URL.createObjectURL(new Blob([planilha(entradas, abre)], { type: 'text/csv;charset=utf-8' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `servicos-recebidos-${ano}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
   const tabela = (
     <table className="w-full text-sm tabular-nums">
       <thead>
@@ -134,16 +122,14 @@ const DeclaracaoView: React.FC<Props> = ({ transactions, tasks, invoices, client
 
       <section className={`${cartao} space-y-3`}>
         <div className="flex flex-wrap justify-between gap-2">
-          <h2 className="text-sm font-bold text-white">Serviços de {ano}</h2>
-          <div className="flex gap-2">
-            <button onClick={baixar} disabled={!entradas.length} className={botao}><Download size={14} /> Planilha</button>
-            <button onClick={() => window.print()} disabled={!entradas.length} className={botao}><Printer size={14} /> PDF</button>
-          </div>
+          <h2 className="text-sm font-bold text-white">Mês a mês em {ano}</h2>
         </div>
         {meses.length ? <div className="overflow-x-auto text-slate-200">{tabela}</div>
           : <p className="text-sm text-slate-400">Nada registrado neste ano.</p>}
         <p className="text-xs text-slate-500">Entrada que não é serviço (ajuda da família, reembolso)? Edite no Fluxo e escolha a categoria "{NAO_E_SERVICO}".</p>
       </section>
+
+      <RelatorioAnual ano={ano} abertura={abre} transactions={transactions} tasks={tasks} invoices={invoices} clients={clients} businessName={businessName} />
 
       {abre && (
         <section className={`${cartao} space-y-3`}>
@@ -193,11 +179,6 @@ const DeclaracaoView: React.FC<Props> = ({ transactions, tasks, invoices, client
         <p className="text-xs text-amber-400">Criação de design (flyer, logo, identidade visual) não está entre as ocupações do MEI. Vale confirmar com um contador antes de abrir.</p>
       </section>
 
-      {createPortal(
-        <RelatorioImpresso titulo={`Serviços prestados e recebidos em ${ano}`} entradas={entradas} transactions={transactions} tasks={tasks} invoices={invoices}
-          clients={clients} businessName={businessName} abertura={abre} />,
-        document.body
-      )}
     </div>
   );
 };

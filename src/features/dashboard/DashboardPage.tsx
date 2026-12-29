@@ -471,8 +471,9 @@ const DashboardPage: React.FC = () => {
       }));
     } catch (e) {
       console.error('Error updating client:', e);
+      toast.error(errorMessage(e, 'Não foi possível salvar o cliente.'));
     }
-  }, []);
+  }, [toast]);
 
   const deleteClient = useCallback(async (id: string) => {
     try {

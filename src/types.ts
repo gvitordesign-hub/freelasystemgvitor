@@ -86,6 +86,8 @@ export interface Client {
   notes?: string;
   xp?: number;
   status?: string;
+  tipo?: 'PF' | 'PJ' | null; // quem contrata: pessoa física ou empresa
+  documento?: string | null; // CPF ou CNPJ, sem pontuação
 }
 
 export interface DeliverableItem {
