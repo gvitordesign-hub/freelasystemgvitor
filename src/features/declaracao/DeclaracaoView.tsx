@@ -39,19 +39,22 @@ const DeclaracaoView: React.FC<Props> = ({ transactions, tasks, invoices, client
   const anoAtual = Number(getLocalDateString().slice(0, 4));
   const [ano, setAno] = useState(anoAtual);
   const [abertura, setAbertura] = useState('');
+  const [ehMei, setEhMei] = useState(false);
+  const ultimoMes = useRef(''); // volta sozinho se a pessoa marcar Não e depois Sim
   const [conta, setConta] = useState<'carregando' | 'ok' | 'erroLer' | 'erroSalvar'>('carregando');
   const [salvando, setSalvando] = useState<string | null>(null);
   const fila = useRef(Promise.resolve());
   useEffect(() => {
     let ativo = true;
     db.mei.abertura()
-      .then(m => { if (ativo) { setAbertura(m ?? ''); setConta('ok'); } })
+      .then(m => { if (ativo) { setAbertura(m ?? ''); setEhMei(!!m); setConta('ok'); } })
       .catch(() => { if (ativo) setConta('erroLer'); });
     return () => { ativo = false; };
   }, []);
   const anos = [...new Set([anoAtual, anoAtual + 1, ...transactions.map(t => Number(t.date.slice(0, 4)))])].filter(Boolean).sort((a, b) => b - a);
-  const antesDoMei = !abertura || ano < Number(abertura.slice(0, 4));
-  const abre = antesDoMei ? null : abertura;
+  // MEI sem mês informado: vale o teto do ano inteiro até a pessoa preencher
+  const semMei = !ehMei || (!!abertura && ano < Number(abertura.slice(0, 4)));
+  const abre = semMei || !abertura ? null : abertura;
   const r = resumo(transactions, tasks, ano);
   const entradas = entradasDoAno(transactions, ano);
   const partes = porOrigem(entradas, abre);
@@ -70,6 +73,12 @@ const DeclaracaoView: React.FC<Props> = ({ transactions, tasks, invoices, client
     fila.current = fila.current
       .then(() => db.mei.salvarAbertura(v || null))
       .then(() => setConta('ok'), () => setConta('erroSalvar'));
+  };
+  const escolher = (sim: boolean) => {
+    if (sim === ehMei) return;
+    setEhMei(sim);
+    if (!sim) { ultimoMes.current = abertura; if (abertura) salvarAbertura(''); }
+    else if (ultimoMes.current) salvarAbertura(ultimoMes.current);
   };
   const marcar = async (id: string, natureza: string) => {
     setSalvando(id);
@@ -102,13 +111,34 @@ const DeclaracaoView: React.FC<Props> = ({ transactions, tasks, invoices, client
           <select className={`${campo} block mt-1`} value={ano} onChange={e => setAno(Number(e.target.value))}>
             {anos.map(a => <option key={a} value={a}>{a}</option>)}
           </select></label>
-        <label className="text-xs text-slate-400">Abertura do MEI (deixe vazio se ainda não abriu)
-          <input type="month" className={`${campo} block mt-1`} value={abertura} disabled={conta === 'carregando' || conta === 'erroLer'} onChange={e => salvarAbertura(e.target.value)} /></label>
+        <fieldset disabled={conta === 'carregando' || conta === 'erroLer'}>
+          <legend className="text-xs text-slate-400">Você é MEI?</legend>
+          <div className="flex mt-1 rounded-xl border border-slate-700 overflow-hidden">
+            {([[false, 'Não'], [true, 'Sim']] as const).map(([v, nome]) => (
+              <label key={nome} className={`px-5 py-2.5 text-sm font-semibold cursor-pointer has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 ${ehMei === v ? 'bg-slate-100 text-slate-950' : 'bg-slate-800 text-slate-300'}`}>
+                <input type="radio" name="eh-mei" className="sr-only" checked={ehMei === v} onChange={() => escolher(v)} />{nome}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        {ehMei && <label className="text-xs text-slate-400">Mês em que o MEI foi aberto
+          <input type="month" className={`${campo} block mt-1`} value={abertura} disabled={conta === 'carregando' || conta === 'erroLer'} onChange={e => salvarAbertura(e.target.value)} /></label>}
       </div>
+      {ehMei && !abertura && <p className="text-xs text-amber-400">Informe o mês de abertura para salvar a escolha. Sem ele, a tela usa o teto do ano inteiro.</p>}
       {conta === 'erroLer' && <p role="alert" className="text-xs text-rose-400">Não foi possível ler o mês de abertura. Recarregue a página; até lá, a conta abaixo considera que não há MEI.</p>}
-      {conta === 'erroSalvar' && <p role="alert" className="text-xs text-rose-400">O mês de abertura não foi salvo. Escolha de novo.</p>}
+      {conta === 'erroSalvar' && <p role="alert" className="text-xs text-rose-400">A escolha não foi salva. Tente de novo.</p>}
 
-      {teto && (
+      {semMei && (
+        <section className={`${cartao} space-y-2`}>
+          <p className="text-xs text-slate-400">Recebido no seu CPF em {ano}</p>
+          <p className="text-2xl font-bold text-white tabular-nums">{brl(r.recebido)}</p>
+          <p className="text-sm font-semibold text-slate-200">{ehMei ? `Em ${ano} você ainda não tinha MEI: o teto não se aplica` : 'Sem MEI, não há teto do MEI'}</p>
+          <p className="text-xs text-slate-500">Esse valor é renda do seu CPF e pode entrar no imposto de renda. Confirme com um contador.</p>
+          {teto && !ehMei && <p className="border-t border-slate-800 pt-2 text-xs text-slate-400">Simulação: com MEI aberto o ano inteiro, o teto de {ano} seria {brl(teto)}, e você teria usado {brl(uso.anoTodo)} ({Math.round(uso.anoTodo / teto * 100)}%).</p>}
+        </section>
+      )}
+
+      {teto && !semMei && (
         <section className={`${cartao} space-y-2`}>
           <p className="text-xs text-slate-400">Teto do MEI em {ano}: {brl(teto)}{uso.separado && `, proporcional à abertura em ${mesDaAbertura}`}</p>
           {uso.separado && <p className="text-xs text-slate-400">Feito a partir de {mesDaAbertura}, com o MEI aberto:</p>}
@@ -124,7 +154,6 @@ const DeclaracaoView: React.FC<Props> = ({ transactions, tasks, invoices, client
               <p className="text-xs text-amber-400">{uso.anoTodo > teto ? 'Somando tudo, passa do teto proporcional. ' : ''}Pergunte ao contador se a renda do CPF anterior à abertura conta no teto deste ano.</p>
             </div>
           )}
-          {antesDoMei && <p className="text-xs text-amber-400">Sem MEI em {ano}: o que você recebeu é renda do seu CPF. A barra é só uma simulação.</p>}
         </section>
       )}
 
