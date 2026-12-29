@@ -57,6 +57,11 @@ describe('declaração', () => {
     expect(rel().recebido).toEqual({ PJ: 100, PF: 30.1, nao: 7, total: 137.1 });
     expect(rel().aberto).toBe(200);
     expect(rel().meses).toHaveLength(12);
+    expect(rel().servicos.map(m => [m.mes, m.total, m.lista.map(s => `${s.servico} ${s.cliente} ${s.situacao}`)])).toEqual([
+      ['01/2027', 100, ['A Empresa X Recebido']], ['02/2027', 200, ['B Empresa X A receber']]]);
+    const solta = [{ id: '9', title: 'Solta', clientId: 'p', value: 40, status: 'Concluído', date: '2027-05-01' }] as Task[];
+    expect(relatorioDeVendas({ ano: 2027 }, [], solta, [], cli).servicos[0].lista[0].situacao).toBe('Sem pagamento lançado');
+    expect([rel({ mes: '02' }).quantidade, rel({ tipo: 'PF' }).quantidade]).toEqual([1, 0]);
     expect(rel().clientes.map(c => [c.nome, c.documento, c.recebido, c.aberto])).toEqual([['Empresa X', '11.222.333/0001-81', 100, 200], ['Pessoa Y', '', 30.1, 0], ['Sem cliente', '', 7, 0]]);
     expect(rel({ mes: '02' }).recebido.total).toBe(37.1);
     expect([rel({ tipo: 'PJ' }).recebido.total, rel({ cliente: 'p' }).recebido.total, rel({ cliente: 'sem' }).recebido.total]).toEqual([100, 30.1, 7]);

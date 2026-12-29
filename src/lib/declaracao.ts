@@ -109,7 +109,12 @@ export interface FiltroRelatorio {
   tipo?: string;
 }
 export interface LinhaDeCliente { id: string; nome: string; tipo: string; documento: string; pagamentos: number; recebido: number; aberto: number }
+export interface ServicoPrestado { id: string; data: string; cliente: string; servico: string; valor: number; situacao: string }
 export interface RelatorioDeVendas {
+  /** todos os serviços concluídos, pela data em que foram feitos, pagos ou não */
+  servicos: { mes: string; total: number; lista: ServicoPrestado[] }[];
+  prestado: number;
+  quantidade: number;
   entradas: Transaction[];
   abertas: Transaction[];
   meses: { mes: string; PJ: number; PF: number; nao: number; total: number }[];
@@ -141,6 +146,38 @@ export const relatorioDeVendas = (f: FiltroRelatorio, transacoes: Transaction[],
     .filter(passa)
     .sort((a, b) => a.date.localeCompare(b.date));
 
+  // Parte de cada demanda que falta receber, com a mesma conta usada no Fluxo
+  const falta = new Map<string, number>();
+  [...pendingNoteRows(invoices, idx), ...transacoes.filter(t => isStandaloneForecast(t, idx))]
+    .forEach(t => { if (t.taskId) falta.set(t.taskId, (falta.get(t.taskId) ?? 0) + centavos(t.value)); });
+  const pagas = transacoes.filter(t => t.type === 'Entrada' && t.status === 'Pago');
+  const demandasPagas = new Set(pagas.map(t => t.taskId).filter(Boolean));
+  const notasPagas = new Set(pagas.map(t => t.invoiceId).filter(Boolean));
+  const situacaoDa = (t: Task) => {
+    const valor = centavos(t.value);
+    const resta = falta.get(t.id) ?? 0;
+    if (!valor) return 'Sem valor';
+    if (resta) return resta < valor ? 'Recebido em parte' : 'A receber';
+    return demandasPagas.has(t.id) || (t.invoiceId && notasPagas.has(t.invoiceId)) ? 'Recebido' : 'Sem pagamento lançado';
+  };
+  const donoDaDemanda = (t: Task) => clientes.get(t.clientId || (t.invoiceId && idx.invoiceById.get(t.invoiceId)?.clientId) || '');
+  const feitos = tasks
+    .filter(t => {
+      if (t.status !== 'Concluído' || !t.date?.startsWith(prefixo)) return false;
+      const c = donoDaDemanda(t);
+      return (!f.cliente || (f.cliente === 'sem' ? !c : c?.id === f.cliente)) && (!f.tipo || chave(c) === f.tipo);
+    })
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const somaDe = (l: Task[]) => l.reduce((s, t) => s + centavos(t.value), 0) / 100;
+  const servicos = [...new Set(feitos.map(t => t.date.slice(5, 7)))].map(m => {
+    const doMes = feitos.filter(t => t.date.slice(5, 7) === m);
+    return {
+      mes: `${m}/${f.ano}`,
+      total: somaDe(doMes),
+      lista: doMes.map(t => ({ id: t.id, data: t.date, cliente: nomeDoCliente(donoDaDemanda(t)), servico: t.title.trim(), valor: Number(t.value) || 0, situacao: situacaoDa(t) }))
+    };
+  });
+
   const zero = () => ({ PJ: 0, PF: 0, nao: 0, total: 0 });
   const porMes = new Map<string, ReturnType<typeof zero>>();
   (f.mes ? [f.mes] : Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0'))).forEach(m => porMes.set(m, zero()));
@@ -164,6 +201,9 @@ export const relatorioDeVendas = (f: FiltroRelatorio, transacoes: Transaction[],
   abertas.forEach(t => { const v = centavos(t.value); aberto += v; linha(t).aberto += v; });
   const reais = (o: ReturnType<typeof zero>) => ({ PJ: o.PJ / 100, PF: o.PF / 100, nao: o.nao / 100, total: o.total / 100 });
   return {
+    servicos,
+    prestado: somaDe(feitos),
+    quantidade: feitos.length,
     entradas,
     abertas,
     meses: [...porMes].map(([m, v]) => ({ mes: `${m}/${f.ano}`, ...reais(v) })),

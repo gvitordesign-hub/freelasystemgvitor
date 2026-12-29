@@ -67,6 +67,7 @@ const RelatorioImpresso: React.FC<Props> = ({ titulo, entradas, despesas, transa
           <h2 style={H2}>Resumo</h2>
           <table style={{ maxWidth: '120mm' }}>
             <tbody>
+              <tr style={{ fontWeight: 700 }}><td>Serviços prestados no período ({vendas.quantidade})</td><td className="num">{brl(vendas.prestado)}</td></tr>
               <tr><td>Recebido de empresas (CNPJ)</td><td className="num">{brl(vendas.recebido.PJ)}</td></tr>
               <tr><td>Recebido de pessoas físicas (CPF)</td><td className="num">{brl(vendas.recebido.PF)}</td></tr>
               <tr><td>Recebido sem tipo de cliente informado</td><td className="num">{brl(vendas.recebido.nao)}</td></tr>
@@ -76,12 +77,14 @@ const RelatorioImpresso: React.FC<Props> = ({ titulo, entradas, despesas, transa
           </table>
           <p style={{ color: '#555', marginTop: '2mm' }}>No imposto de renda do CPF vale a data do recebimento. Na declaração do MEI (DASN), confirme com um contador se os serviços ainda não recebidos também entram.</p>
 
-          <h2 style={H2}>Recebido por mês</h2>
+          <p style={{ color: '#555' }}>Serviço prestado conta no mês em que foi feito; recebimento, no mês em que o dinheiro entrou. Por isso os totais de cada mês podem ser diferentes. Nota com valor combinado (desconto ou acréscimo) também difere da soma dos serviços.</p>
+
+          <h2 style={H2}>Mês a mês</h2>
           <table>
-            <thead><tr><th>Mês</th><th className="num">Empresas</th><th className="num">Pessoas físicas</th><th className="num">Não informado</th><th className="num">Total</th></tr></thead>
+            <thead><tr><th>Mês</th><th className="num">Serviços prestados</th><th className="num">Recebido de empresas</th><th className="num">Pessoas físicas</th><th className="num">Não informado</th><th className="num">Total recebido</th></tr></thead>
             <tbody>
-              {vendas.meses.map(m => <tr key={m.mes}><td>{m.mes}</td><td className="num">{brl(m.PJ)}</td><td className="num">{brl(m.PF)}</td><td className="num">{brl(m.nao)}</td><td className="num">{brl(m.total)}</td></tr>)}
-              <tr style={{ fontWeight: 700 }}><td>Total</td><td className="num">{brl(vendas.recebido.PJ)}</td><td className="num">{brl(vendas.recebido.PF)}</td><td className="num">{brl(vendas.recebido.nao)}</td><td className="num">{brl(vendas.recebido.total)}</td></tr>
+              {vendas.meses.map(m => <tr key={m.mes}><td>{m.mes}</td><td className="num">{brl(vendas.servicos.find(s => s.mes === m.mes)?.total ?? 0)}</td><td className="num">{brl(m.PJ)}</td><td className="num">{brl(m.PF)}</td><td className="num">{brl(m.nao)}</td><td className="num">{brl(m.total)}</td></tr>)}
+              <tr style={{ fontWeight: 700 }}><td>Total</td><td className="num">{brl(vendas.prestado)}</td><td className="num">{brl(vendas.recebido.PJ)}</td><td className="num">{brl(vendas.recebido.PF)}</td><td className="num">{brl(vendas.recebido.nao)}</td><td className="num">{brl(vendas.recebido.total)}</td></tr>
             </tbody>
           </table>
 
@@ -93,6 +96,19 @@ const RelatorioImpresso: React.FC<Props> = ({ titulo, entradas, despesas, transa
               <tr style={{ fontWeight: 700 }}><td colSpan={3}>Total</td><td className="num">{vendas.entradas.length}</td><td className="num">{brl(vendas.recebido.total)}</td><td className="num">{brl(vendas.aberto)}</td></tr>
             </tbody>
           </table>
+          {detalhar && vendas.servicos.length > 0 && <h2 style={{ ...H2, marginTop: '9mm' }}>Serviços prestados, mês a mês</h2>}
+          {detalhar && vendas.servicos.map(m => (
+            <section key={m.mes} className="cliente">
+              <h2 style={{ display: 'flex', justifyContent: 'space-between', gap: '6mm', fontSize: '11.5pt', fontWeight: 700 }}>
+                <span>{m.mes} ({m.lista.length} {m.lista.length === 1 ? 'serviço' : 'serviços'})</span><span style={{ whiteSpace: 'nowrap' }}>{brl(m.total)}</span>
+              </h2>
+              <table>
+                <thead><tr><th className="data">Feito em</th><th style={{ width: '48mm' }}>Cliente</th><th>Serviço</th><th style={{ width: '32mm' }}>Situação</th><th className="num">Valor</th></tr></thead>
+                <tbody>{m.lista.map(s => <tr key={s.id}><td className="data">{dia(s.data)}</td><td>{s.cliente}</td><td>{s.servico}</td><td>{s.situacao}</td><td className="num">{brl(s.valor)}</td></tr>)}</tbody>
+              </table>
+            </section>
+          ))}
+
           {detalhar && grupos.length > 0 && <h2 style={{ ...H2, marginTop: '9mm' }}>Pagamentos recebidos, por cliente</h2>}
         </>
       )}
@@ -115,7 +131,8 @@ const RelatorioImpresso: React.FC<Props> = ({ titulo, entradas, despesas, transa
               ))}
             </tbody>
           </table>
-          {g.notas.map(n => (
+          {/* no relatório de vendas esses serviços já saem na lista mês a mês */}
+          {!vendas && g.notas.map(n => (
             <div key={n.id} style={{ margin: '3mm 0 0 6mm' }}>
               <h3 style={{ fontSize: '9pt', fontWeight: 700 }}>Serviços da nota {n.titulo} <span style={{ fontWeight: 400, color: '#555' }}>(detalhe, não entra na soma)</span></h3>
               <table>
@@ -130,7 +147,7 @@ const RelatorioImpresso: React.FC<Props> = ({ titulo, entradas, despesas, transa
       {detalhar && vendas && vendas.abertas.length > 0 && (
         <section className="cliente">
           <h2 style={{ display: 'flex', justifyContent: 'space-between', gap: '6mm', fontSize: '11.5pt', fontWeight: 700 }}>
-            <span>Serviços feitos e ainda não recebidos</span><span style={{ whiteSpace: 'nowrap' }}>{brl(vendas.aberto)}</span>
+            <span>Quanto falta receber</span><span style={{ whiteSpace: 'nowrap' }}>{brl(vendas.aberto)}</span>
           </h2>
           <table>
             <thead><tr><th className="data">Feito em</th><th>Cliente</th><th>Serviço</th><th className="num">Falta receber</th></tr></thead>

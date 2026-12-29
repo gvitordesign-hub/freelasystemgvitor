@@ -28,7 +28,7 @@ const RelatorioAnual: React.FC<Props> = ({ ano, abertura, transactions, tasks, i
   const [detalhar, setDetalhar] = useState(true);
 
   const r = relatorioDeVendas({ ano, mes, cliente, tipo }, transactions, tasks, invoices, clients);
-  const vazio = !r.entradas.length && !r.abertas.length;
+  const vazio = !r.quantidade && !r.entradas.length && !r.abertas.length;
   const filtros = [
     mes && MESES[Number(mes) - 1].toLowerCase(),
     cliente && (cliente === 'sem' ? 'sem cliente' : `cliente ${clients.find(c => c.id === cliente)?.name ?? ''}`),
@@ -84,8 +84,8 @@ const RelatorioAnual: React.FC<Props> = ({ ano, abertura, transactions, tasks, i
           <button type="button" className="underline cursor-pointer" onClick={() => { setMes(''); setCliente(''); setTipo(''); }}>Limpar filtros</button></p>
       )}
 
-      <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        {([['Recebido', r.recebido.total], ['De empresas', r.recebido.PJ], ['De pessoas físicas', r.recebido.PF], ['Feito, a receber', r.aberto]] as const).map(([k, v]) => (
+      <dl className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+        {([[`Serviços prestados (${r.quantidade})`, r.prestado], ['Recebido', r.recebido.total], ['De empresas', r.recebido.PJ], ['De pessoas físicas', r.recebido.PF], ['Feito, a receber', r.aberto]] as const).map(([k, v]) => (
           <div key={k}><dt className="text-xs text-slate-400">{k}</dt><dd className="text-base font-bold text-white tabular-nums">{brl(v)}</dd></div>
         ))}
       </dl>
