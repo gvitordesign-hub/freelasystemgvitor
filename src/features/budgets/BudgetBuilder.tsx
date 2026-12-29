@@ -1,5 +1,6 @@
 
 import React, { useState, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { APP_NAME } from '@/config/brand';
 import {
   Plus, Trash2, FileText, CheckCircle,
@@ -210,6 +211,110 @@ Qualquer dúvida, estou à disposição!
 
     onApprove({ ...activeBudget, clientId: finalClientId, id: Math.random().toString(36).substr(2, 9) }, tasks, transaction);
   };
+
+  const proposta = (
+    <div className="bg-white text-slate-900 p-8 md:p-12 rounded-[2rem] shadow-2xl min-h-[700px] flex flex-col print:shadow-none print:p-0 print:m-0 print:min-h-0 print:rounded-none">
+      {/* PDF Header */}
+      <div className="flex justify-between items-start mb-12">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-black tracking-tighter text-[var(--primary-color)]">PROPOSTA</h1>
+          <p className="text-[11px] text-slate-400 font-bold uppercase tracking-wide">#{activeBudget.createdAt.split('T')[0].replace(/-/g, '')}</p>
+        </div>
+        <div className="h-9 flex items-center justify-end">
+          {stats.portfolioLogo ? (
+            <img src={stats.portfolioLogo} className="h-full max-w-[140px] object-contain" alt="Logo" />
+          ) : (
+            <div className="text-xl font-black text-slate-900">{stats.businessName || stats.name || APP_NAME}</div>
+          )}
+        </div>
+      </div>
+
+      {/* PDF Body */}
+      <div className="space-y-8 flex-1">
+        <div className="grid grid-cols-2 gap-8">
+          <div>
+            <h4 className="text-[11px] font-black text-slate-400 uppercase tracking-wide mb-2">Para</h4>
+            <p className="text-sm font-bold">{selectedClient?.name}</p>
+            <p className="text-xs text-slate-500">{selectedClient?.company}</p>
+          </div>
+          <div className="text-right">
+            <h4 className="text-[11px] font-black text-slate-400 uppercase tracking-wide mb-2">De</h4>
+            <p className="text-sm font-bold">{stats.name}</p>
+            <p className="text-[11px] text-slate-500 uppercase tracking-tighter">Validade: {activeBudget.validityDays} Dias</p>
+          </div>
+        </div>
+
+        <div className="space-y-4">
+          <table className="w-full text-left">
+            <thead>
+              <tr className="border-b border-slate-100 text-[11px] font-black text-slate-400 uppercase">
+                <th className="py-3">Serviço / Item</th>
+                <th className="py-3 text-center">Qtd</th>
+                <th className="py-3 text-right">Total</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-50">
+              {activeBudget.items.map(item => (
+                <tr key={item.id}>
+                  <td className="py-4">
+                    <p className="text-sm font-bold text-slate-800">{item.description}</p>
+                  </td>
+                  <td className="py-4 text-center text-xs text-slate-500">{item.quantity}</td>
+                  <td className="py-4 text-right text-sm font-bold text-slate-900">R$ {(item.unitValue * item.quantity).toLocaleString('pt-BR')}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Totals */}
+        <div className="pt-8 space-y-3">
+          <div className="flex justify-between text-xs text-slate-500">
+            <span>Subtotal</span>
+            <span>R$ {subtotal.toLocaleString('pt-BR')}</span>
+          </div>
+          {activeBudget.discount > 0 && (
+            <div className="flex justify-between text-xs text-rose-500 font-bold">
+              <span>Desconto Aplicado</span>
+              <span>- R$ {discountValue.toLocaleString('pt-BR')}</span>
+            </div>
+          )}
+          <div className="flex justify-between text-lg font-black border-t-2 border-slate-900 pt-4 text-slate-900">
+            <span className="uppercase">Total Proposto</span>
+            <span>R$ {total.toLocaleString('pt-BR')}</span>
+          </div>
+        </div>
+
+        <div className="bg-slate-50 p-5 rounded-2xl space-y-3">
+          <h4 className="text-[11px] font-black text-slate-400 uppercase tracking-wide">Condições de Pagamento</h4>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <p className="text-[11px] text-slate-500 uppercase">Entrada ({activeBudget.downPayment}%)</p>
+              <p className="text-sm font-bold text-emerald-600">R$ {downPaymentValue.toLocaleString('pt-BR')}</p>
+            </div>
+            <div>
+              <p className="text-[11px] text-slate-500 uppercase">Saldo Final</p>
+              <p className="text-sm font-bold text-slate-700">R$ {(total - downPaymentValue).toLocaleString('pt-BR')}</p>
+            </div>
+          </div>
+        </div>
+
+        <div className="text-[11px] text-slate-400 leading-relaxed italic">
+          <span className="font-bold text-slate-500 uppercase tracking-tighter block mb-1">Notas Finais:</span>
+          {activeBudget.terms}
+        </div>
+      </div>
+
+      {/* PDF Footer */}
+      <div className="pt-12 border-t border-slate-100 flex items-center justify-between">
+        <div className="text-[11px] font-black text-slate-300 uppercase tracking-wide">Orçamento gerado via {APP_NAME}</div>
+        <div className="text-right">
+          <p className="text-[11px] font-black text-slate-400 uppercase mb-1">Chave PIX p/ Pagamento</p>
+          <p className="text-[11px] font-bold text-slate-800">{stats.pixKey || 'Solicitar ao profissional'}</p>
+        </div>
+      </div>
+    </div>
+  );
 
   return (
     <div className="p-4 md:p-8 grid grid-cols-1 lg:grid-cols-12 gap-6 md:gap-8 pb-32 animate-reveal max-w-7xl mx-auto">
@@ -572,107 +677,7 @@ Qualquer dúvida, estou à disposição!
       {/* Preview Column (Simulando PDF) */}
       <div className="lg:col-span-5 space-y-6">
         <div className="sticky top-24">
-          <div className="bg-white text-slate-900 p-8 md:p-12 rounded-[2rem] shadow-2xl min-h-[700px] flex flex-col print:shadow-none print:p-0 print:m-0 print:min-h-0 print:rounded-none">
-            {/* PDF Header */}
-            <div className="flex justify-between items-start mb-12">
-              <div className="space-y-1">
-                <h1 className="text-2xl font-black tracking-tighter text-[var(--primary-color)]">PROPOSTA</h1>
-                <p className="text-[11px] text-slate-400 font-bold uppercase tracking-wide">#{activeBudget.createdAt.split('T')[0].replace(/-/g, '')}</p>
-              </div>
-              <div className="h-9 flex items-center justify-end">
-                {stats.portfolioLogo ? (
-                  <img src={stats.portfolioLogo} className="h-full max-w-[140px] object-contain" alt="Logo" />
-                ) : (
-                  <div className="text-xl font-black text-slate-900">{stats.businessName || stats.name || APP_NAME}</div>
-                )}
-              </div>
-            </div>
-
-            {/* PDF Body */}
-            <div className="space-y-8 flex-1">
-              <div className="grid grid-cols-2 gap-8">
-                <div>
-                  <h4 className="text-[11px] font-black text-slate-400 uppercase tracking-wide mb-2">Para</h4>
-                  <p className="text-sm font-bold">{selectedClient?.name}</p>
-                  <p className="text-xs text-slate-500">{selectedClient?.company}</p>
-                </div>
-                <div className="text-right">
-                  <h4 className="text-[11px] font-black text-slate-400 uppercase tracking-wide mb-2">De</h4>
-                  <p className="text-sm font-bold">{stats.name}</p>
-                  <p className="text-[11px] text-slate-500 uppercase tracking-tighter">Validade: {activeBudget.validityDays} Dias</p>
-                </div>
-              </div>
-
-              <div className="space-y-4">
-                <table className="w-full text-left">
-                  <thead>
-                    <tr className="border-b border-slate-100 text-[11px] font-black text-slate-400 uppercase">
-                      <th className="py-3">Serviço / Item</th>
-                      <th className="py-3 text-center">Qtd</th>
-                      <th className="py-3 text-right">Total</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-50">
-                    {activeBudget.items.map(item => (
-                      <tr key={item.id}>
-                        <td className="py-4">
-                          <p className="text-sm font-bold text-slate-800">{item.description}</p>
-                        </td>
-                        <td className="py-4 text-center text-xs text-slate-500">{item.quantity}</td>
-                        <td className="py-4 text-right text-sm font-bold text-slate-900">R$ {(item.unitValue * item.quantity).toLocaleString('pt-BR')}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              {/* Totals */}
-              <div className="pt-8 space-y-3">
-                <div className="flex justify-between text-xs text-slate-500">
-                  <span>Subtotal</span>
-                  <span>R$ {subtotal.toLocaleString('pt-BR')}</span>
-                </div>
-                {activeBudget.discount > 0 && (
-                  <div className="flex justify-between text-xs text-rose-500 font-bold">
-                    <span>Desconto Aplicado</span>
-                    <span>- R$ {discountValue.toLocaleString('pt-BR')}</span>
-                  </div>
-                )}
-                <div className="flex justify-between text-lg font-black border-t-2 border-slate-900 pt-4 text-slate-900">
-                  <span className="uppercase">Total Proposto</span>
-                  <span>R$ {total.toLocaleString('pt-BR')}</span>
-                </div>
-              </div>
-
-              <div className="bg-slate-50 p-5 rounded-2xl space-y-3">
-                <h4 className="text-[11px] font-black text-slate-400 uppercase tracking-wide">Condições de Pagamento</h4>
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <p className="text-[11px] text-slate-500 uppercase">Entrada ({activeBudget.downPayment}%)</p>
-                    <p className="text-sm font-bold text-emerald-600">R$ {downPaymentValue.toLocaleString('pt-BR')}</p>
-                  </div>
-                  <div>
-                    <p className="text-[11px] text-slate-500 uppercase">Saldo Final</p>
-                    <p className="text-sm font-bold text-slate-700">R$ {(total - downPaymentValue).toLocaleString('pt-BR')}</p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="text-[11px] text-slate-400 leading-relaxed italic">
-                <span className="font-bold text-slate-500 uppercase tracking-tighter block mb-1">Notas Finais:</span>
-                {activeBudget.terms}
-              </div>
-            </div>
-
-            {/* PDF Footer */}
-            <div className="pt-12 border-t border-slate-100 flex items-center justify-between">
-              <div className="text-[11px] font-black text-slate-300 uppercase tracking-wide">Orçamento gerado via {APP_NAME}</div>
-              <div className="text-right">
-                <p className="text-[11px] font-black text-slate-400 uppercase mb-1">Chave PIX p/ Pagamento</p>
-                <p className="text-[11px] font-bold text-slate-800">{stats.pixKey || 'Solicitar ao profissional'}</p>
-              </div>
-            </div>
-          </div>
+          {proposta}
 
           <button
             onClick={() => window.print()}
@@ -682,6 +687,13 @@ Qualquer dúvida, estou à disposição!
           </button>
         </div>
       </div>
+      {createPortal(
+        <div id="printable-area" className="hidden print:block">
+          <style>{'@media print { html { background: #fff !important; } #root { display: none !important; } }'}</style>
+          {proposta}
+        </div>,
+        document.body
+      )}
     </div>
   );
 };

@@ -1,6 +1,7 @@
 
 import React, { useState, useMemo } from 'react';
-import { APP_NAME } from '@/config/brand';
+import { createPortal } from 'react-dom';
+import RelatorioImpresso from '@/features/declaracao/RelatorioImpresso';
 import {
     X,
     Download,
@@ -24,6 +25,7 @@ interface FinancialReportModalProps {
     clients: Client[];
     tasks: Task[];
     invoices?: Invoice[];
+    businessName?: string;
     onClose: () => void;
 }
 
@@ -32,6 +34,7 @@ const FinancialReportModal: React.FC<FinancialReportModalProps> = ({
     clients,
     tasks,
     invoices = [],
+    businessName,
     onClose
 }) => {
     const [startDate, setStartDate] = useState(() => {
@@ -116,12 +119,23 @@ const FinancialReportModal: React.FC<FinancialReportModalProps> = ({
         return 'Geral';
     };
 
-    return (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-2 sm:p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200 print:p-0 print:bg-white">
-            <div className="bg-slate-900 border border-slate-800 w-full max-w-5xl h-[92dvh] max-h-[92dvh] rounded-3xl md:rounded-[2.5rem] shadow-2xl overflow-hidden flex flex-col animate-in zoom-in-95 duration-200 print:border-none print:shadow-none print:h-auto print:max-h-none print:w-full print:rounded-none">
+    const antigasPrimeiro = [...filteredTransactions].reverse();
+
+    // Direto no body: a janela fica sempre na tela visível, e a impressão usa o relatório próprio
+    return createPortal(
+        <>
+        <RelatorioImpresso
+            titulo={`Relatório financeiro de ${formatDateBR(startDate)} a ${formatDateBR(endDate)}`}
+            entradas={antigasPrimeiro.filter(t => t.type === 'Entrada' && t.status === 'Pago')}
+            despesas={antigasPrimeiro.filter(t => t.type === 'Saída')}
+            transactions={transactions} tasks={tasks} invoices={invoices} clients={clients}
+            businessName={businessName} abertura={null}
+        />
+        <div className="print:hidden fixed inset-0 z-[100] flex items-center justify-center p-2 sm:p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200">
+            <div className="bg-slate-900 border border-slate-800 w-full max-w-5xl h-[92dvh] max-h-[92dvh] rounded-3xl md:rounded-[2.5rem] shadow-2xl overflow-hidden flex flex-col animate-in zoom-in-95 duration-200">
 
                 {/* Header */}
-                <div className="p-4 sm:p-6 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0 print:hidden">
+                <div className="p-4 sm:p-6 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
                     <div className="flex items-center gap-3">
                         <div className="p-2.5 sm:p-3 bg-[var(--primary-color)]/20 text-[var(--primary-color)] rounded-2xl border border-[var(--primary-color)]/30 shrink-0">
                             <BarChart3 size={20} />
@@ -151,16 +165,10 @@ const FinancialReportModal: React.FC<FinancialReportModalProps> = ({
                 </div>
 
                 {/* Content */}
-                <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 space-y-6 md:space-y-8 custom-scrollbar print:overflow-visible print:px-0 print:py-4">
+                <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 space-y-6 md:space-y-8 custom-scrollbar">
 
-                    {/* Print Only Header */}
-                    <div className="hidden print:block mb-8 border-b-2 border-slate-200 pb-4">
-                        <h1 className="text-3xl font-bold text-slate-900 mb-1">RELATÓRIO FINANCEIRO</h1>
-                        <p className="text-slate-500 text-sm">Período: {new Date(startDate).toLocaleDateString()} até {new Date(endDate).toLocaleDateString()}</p>
-                    </div>
-
-                    {/* Filters - Hidden on Print */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 print:hidden">
+                    {/* Filters */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div className="space-y-2">
                             <label className="text-[11px] font-black text-slate-500 uppercase tracking-wide ml-1">Data Inicial</label>
                             <div className="relative">
@@ -188,31 +196,31 @@ const FinancialReportModal: React.FC<FinancialReportModalProps> = ({
                     </div>
 
                     {/* Summary Stats */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 print:grid-cols-2">
-                        <div className="bg-slate-900 border border-slate-800 p-6 rounded-3xl print:border-slate-200 print:bg-white print:text-slate-900">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                        <div className="bg-slate-900 border border-slate-800 p-6 rounded-3xl">
                             <p className="text-slate-500 text-[11px] font-black uppercase tracking-wide mb-1">Total Recebido</p>
                             <div className="flex items-center gap-2">
-                                <span className="text-2xl font-black text-emerald-400 print:text-emerald-700">R$ {stats.income.toLocaleString()}</span>
+                                <span className="text-2xl font-black text-emerald-400">R$ {stats.income.toLocaleString()}</span>
                                 <TrendingUp size={16} className="text-emerald-500" />
                             </div>
                         </div>
-                        <div className="bg-slate-900 border border-slate-800 p-6 rounded-3xl print:border-slate-200 print:bg-white print:text-slate-900">
+                        <div className="bg-slate-900 border border-slate-800 p-6 rounded-3xl">
                             <p className="text-slate-500 text-[11px] font-black uppercase tracking-wide mb-1">Total Despesas</p>
                             <div className="flex items-center gap-2">
-                                <span className="text-2xl font-black text-rose-400 print:text-rose-700">R$ {stats.expenses.toLocaleString()}</span>
+                                <span className="text-2xl font-black text-rose-400">R$ {stats.expenses.toLocaleString()}</span>
                                 <TrendingDown size={16} className="text-rose-500" />
                             </div>
                         </div>
-                        <div className="bg-slate-900 border border-slate-800 p-6 rounded-3xl print:border-slate-200 print:bg-white print:text-slate-900">
+                        <div className="bg-slate-900 border border-slate-800 p-6 rounded-3xl">
                             <p className="text-slate-500 text-[11px] font-black uppercase tracking-wide mb-1">Previsão Pendente</p>
                             <div className="flex items-center gap-2">
-                                <span className="text-2xl font-black text-amber-400 print:text-amber-700">R$ {stats.pendingIncome.toLocaleString()}</span>
+                                <span className="text-2xl font-black text-amber-400">R$ {stats.pendingIncome.toLocaleString()}</span>
                             </div>
                         </div>
-                        <div className="bg-slate-900 border border-[var(--primary-color)]/30 p-6 rounded-3xl print:border-slate-200 print:bg-white print:text-slate-900">
+                        <div className="bg-slate-900 border border-[var(--primary-color)]/30 p-6 rounded-3xl">
                             <p className="text-slate-500 text-[11px] font-black uppercase tracking-wide mb-1">Balanço Líquido</p>
                             <div className="flex items-center gap-2">
-                                <span className={`text-2xl font-black ${stats.balance >= 0 ? 'text-emerald-400 print:text-emerald-700' : 'text-rose-400 print:text-rose-700'}`}>
+                                <span className={`text-2xl font-black ${stats.balance >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                                     R$ {stats.balance.toLocaleString()}
                                 </span>
                                 <div className={`p-1 rounded-full ${stats.balance >= 0 ? 'bg-emerald-500/10 text-emerald-500' : 'bg-rose-500/10 text-rose-500'}`}>
@@ -222,24 +230,24 @@ const FinancialReportModal: React.FC<FinancialReportModalProps> = ({
                         </div>
                     </div>
 
-                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 print:block">
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
                         {/* Category Breakdown */}
-                        <div className="lg:col-span-5 space-y-6 print:mb-8">
+                        <div className="lg:col-span-5 space-y-6">
                             <div className="flex items-center gap-3">
                                 <Filter className="text-[var(--primary-color)]" size={18} />
-                                <h3 className="text-xs font-black text-slate-300 uppercase tracking-wide print:text-slate-900">Por Categoria</h3>
+                                <h3 className="text-xs font-black text-slate-300 uppercase tracking-wide">Por Categoria</h3>
                             </div>
-                            <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden print:border-slate-200">
+                            <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden">
                                 <div className="p-2 space-y-1">
                                     {categoryBreakdown.map((cat, idx) => (
                                         <div key={idx} className="p-4 hover:bg-slate-800/50 rounded-2xl transition-all group">
                                             <div className="flex justify-between items-start mb-2">
-                                                <span className="text-sm font-bold text-slate-200 group-hover:text-white print:text-slate-800">{cat.name}</span>
+                                                <span className="text-sm font-bold text-slate-200 group-hover:text-white">{cat.name}</span>
                                                 <div className="text-right">
-                                                    <span className="text-xs font-bold block text-slate-400 print:text-slate-600">Total: R$ {(cat.income + cat.expense).toLocaleString()}</span>
+                                                    <span className="text-xs font-bold block text-slate-400">Total: R$ {(cat.income + cat.expense).toLocaleString()}</span>
                                                 </div>
                                             </div>
-                                            <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden flex print:bg-slate-100">
+                                            <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden flex">
                                                 <div
                                                     className="h-full bg-emerald-500"
                                                     style={{ width: `${(cat.income / (cat.income + cat.expense || 1)) * 100}%` }}
@@ -266,33 +274,33 @@ const FinancialReportModal: React.FC<FinancialReportModalProps> = ({
                         <div className="lg:col-span-7 space-y-6">
                             <div className="flex items-center gap-3">
                                 <FileText className="text-[var(--primary-color)]" size={18} />
-                                <h3 className="text-xs font-black text-slate-300 uppercase tracking-wide print:text-slate-900">Detalhamento</h3>
+                                <h3 className="text-xs font-black text-slate-300 uppercase tracking-wide">Detalhamento</h3>
                             </div>
-                            <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden print:border-slate-200">
+                            <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden">
                                 <div className="overflow-x-auto">
                                     <table className="w-full text-left">
                                         <thead>
-                                            <tr className="text-[11px] text-slate-500 uppercase tracking-wide font-black border-b border-slate-800 print:border-slate-200">
+                                            <tr className="text-[11px] text-slate-500 uppercase tracking-wide font-black border-b border-slate-800">
                                                 <th className="px-6 py-4">Data</th>
                                                 <th className="px-6 py-4">Descrição / Cliente</th>
                                                 <th className="px-6 py-4 text-right">Valor</th>
                                             </tr>
                                         </thead>
-                                        <tbody className="divide-y divide-slate-800/50 print:divide-slate-200">
+                                        <tbody className="divide-y divide-slate-800/50">
                                             {filteredTransactions.map((tx) => (
-                                                <tr key={tx.id} className="text-xs hover:bg-slate-800/30 print:text-slate-900">
-                                                    <td className="px-6 py-4 font-mono text-slate-400 print:text-slate-600">
+                                                <tr key={tx.id} className="text-xs hover:bg-slate-800/30">
+                                                    <td className="px-6 py-4 font-mono text-slate-400">
                                                         {formatDateBR(tx.date)}
                                                     </td>
                                                     <td className="px-6 py-4">
                                                         <div className="flex flex-col">
-                                                            <span className="font-bold text-slate-200 print:text-slate-900">{tx.description}</span>
+                                                            <span className="font-bold text-slate-200">{tx.description}</span>
                                                             <span className="text-[11px] text-slate-500 uppercase tracking-tighter font-black">
                                                                 {getClientName(tx)} • {tx.category}
                                                             </span>
                                                         </div>
                                                     </td>
-                                                    <td className={`px-6 py-4 text-right font-black ${tx.type === 'Entrada' ? 'text-emerald-400 print:text-emerald-700' : 'text-rose-400 print:text-rose-700'}`}>
+                                                    <td className={`px-6 py-4 text-right font-black ${tx.type === 'Entrada' ? 'text-emerald-400' : 'text-rose-400'}`}>
                                                         {tx.type === 'Entrada' ? '+' : '-'} R$ {tx.value.toLocaleString()}
                                                     </td>
                                                 </tr>
@@ -311,14 +319,11 @@ const FinancialReportModal: React.FC<FinancialReportModalProps> = ({
                         </div>
                     </div>
 
-                    {/* Footer / Notes Only on Print */}
-                    <div className="hidden print:block pt-12 border-t border-slate-200 text-[11px] text-slate-400 italic">
-                        Documento gerado automaticamente pelo {APP_NAME} em {new Date().toLocaleString()}.
-                    </div>
-
                 </div>
             </div>
         </div>
+        </>,
+        document.body
     );
 };
 

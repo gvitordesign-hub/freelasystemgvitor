@@ -1,20 +1,20 @@
 import React from 'react';
-import { origem, porCliente, type Origem } from '@/lib/declaracao';
+import { origem, porCliente, porOrigem } from '@/lib/declaracao';
 import type { Client, Invoice, Task, Transaction } from '@/types';
 import { getLocalDateString } from '@/utils/dateUtils';
 
 interface Props {
-  ano: number;
+  titulo: string;
+  /** entradas pagas do período */
   entradas: Transaction[];
+  /** quando informadas, o relatório também mostra as saídas e o saldo */
+  despesas?: Transaction[];
   transactions: Transaction[];
   tasks: Task[];
   invoices: Invoice[];
   clients: Client[];
   businessName?: string;
   abertura: string | null;
-  meses: { mes: string; recebido: number }[];
-  total: number;
-  partes: Record<Origem, number>;
 }
 
 const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -38,19 +38,25 @@ const CSS = `
   #printable-area .cliente { margin-top: 7mm; }
 }`;
 
-const RelatorioImpresso: React.FC<Props> = ({ ano, entradas, transactions, tasks, invoices, clients, businessName, abertura, meses, total, partes }) => {
+const RelatorioImpresso: React.FC<Props> = ({ titulo, entradas, despesas, transactions, tasks, invoices, clients, businessName, abertura }) => {
+  const soma = (l: Transaction[]) => l.reduce((s, t) => s + Math.round((Number(t.value) || 0) * 100), 0) / 100;
+  const total = soma(entradas);
+  const partes = porOrigem(entradas, abertura);
+  const meses = [...new Set(entradas.map(t => t.date.slice(0, 7)))].sort()
+    .map(m => ({ mes: m.split('-').reverse().join('/'), recebido: soma(entradas.filter(t => t.date.startsWith(m))) }));
   const grupos = porCliente(entradas, transactions, tasks, invoices, clients);
   return (
     <div id="printable-area">
       <style>{CSS}</style>
-      <h1 style={{ fontSize: '16pt', fontWeight: 700 }}>Serviços prestados e recebidos em {ano}</h1>
+      <h1 style={{ fontSize: '16pt', fontWeight: 700 }}>{titulo}</h1>
       <p style={{ color: '#555' }}>{businessName ? `${businessName} · ` : ''}Gerado em {dia(getLocalDateString())}. Dinheiro que entrou no fluxo de caixa, pela data do pagamento.</p>
       <p style={{ fontSize: '13pt', fontWeight: 700, margin: '4mm 0' }}>Total recebido: {brl(total)}</p>
+      {despesas && <p style={{ marginBottom: '4mm' }}>Despesas: {brl(soma(despesas))} · Saldo: {brl(total - soma(despesas))}</p>}
       {abertura && <p>Pelo MEI: {brl(partes.MEI)} · pelo CPF: {brl(partes.CPF)} · falta marcar: {brl(partes['Falta marcar'])}</p>}
 
       <table style={{ maxWidth: '80mm' }}>
         <thead><tr><th>Mês</th><th className="num">Recebido</th></tr></thead>
-        <tbody>{meses.filter(m => m.recebido).map(m => <tr key={m.mes}><td>{m.mes}</td><td className="num">{brl(m.recebido)}</td></tr>)}</tbody>
+        <tbody>{meses.map(m => <tr key={m.mes}><td>{m.mes}</td><td className="num">{brl(m.recebido)}</td></tr>)}</tbody>
       </table>
 
       {grupos.map(g => (
@@ -77,6 +83,18 @@ const RelatorioImpresso: React.FC<Props> = ({ ano, entradas, transactions, tasks
           ))}
         </section>
       ))}
+
+      {despesas && despesas.length > 0 && (
+        <section className="cliente">
+          <h2 style={{ display: 'flex', justifyContent: 'space-between', gap: '6mm', fontSize: '11.5pt', fontWeight: 700 }}>
+            <span>Despesas</span><span style={{ whiteSpace: 'nowrap' }}>{brl(soma(despesas))}</span>
+          </h2>
+          <table>
+            <thead><tr><th className="data">Data</th><th>Descrição</th><th>Categoria</th><th className="num">Valor</th></tr></thead>
+            <tbody>{despesas.map(t => <tr key={t.id}><td className="data">{dia(t.date)}</td><td>{t.description}{t.status === 'Pendente' && ' (pendente)'}</td><td>{t.category}</td><td className="num">{brl(t.value)}</td></tr>)}</tbody>
+          </table>
+        </section>
+      )}
     </div>
   );
 };

@@ -9,6 +9,7 @@ import { isSameMonthAndYear, formatDateBR, getLocalDateString, getDateParts } fr
 import { buildFinanceIndex, clientIdOfTx, receivables, receivablesByMonth, pendingNoteRows, isStandaloneForecast, isNoteRow } from '@/lib/finance';
 
 interface FinanceDashboardProps {
+  businessName?: string;
   transactions: Transaction[];
   tasks: Task[];
   clients: Client[];
@@ -24,7 +25,7 @@ interface FinanceDashboardProps {
 
 const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
-const FinanceDashboard: React.FC<FinanceDashboardProps> = ({
+const FinanceDashboard: React.FC<FinanceDashboardProps> = ({ businessName,
   transactions, tasks, clients, invoices, onAddTransaction, onUpdateTransaction, onDeleteTransaction, onViewClientNote, onEditTask
 }) => {
   const [showTxModal, setShowTxModal] = useState(false);
@@ -560,6 +561,7 @@ const FinanceDashboard: React.FC<FinanceDashboardProps> = ({
           clients={clients}
           tasks={tasks}
           invoices={invoices}
+          businessName={businessName}
           onClose={() => setShowReportModal(false)}
         />
       )}

@@ -83,8 +83,8 @@
   }
 
   .animate-reveal {
-    opacity: 0;
-    animation: reveal 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    /* sem "forwards": o transform final prenderia as janelas (position: fixed) à página em vez da tela */
+    animation: reveal 0.5s cubic-bezier(0.16, 1, 0.3, 1) backwards;
   }
 
   .delay-100 { animation-delay: 80ms; }

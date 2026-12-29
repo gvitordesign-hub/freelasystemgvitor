@@ -1051,6 +1051,7 @@ const DashboardPage: React.FC = () => {
         />;
       case 'finance':
         return <FinanceDashboard
+          businessName={state.stats.businessName || state.stats.name}
           transactions={state.transactions}
           tasks={state.tasks}
           clients={state.clients}

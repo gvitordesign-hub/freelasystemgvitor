@@ -194,8 +194,8 @@ const DeclaracaoView: React.FC<Props> = ({ transactions, tasks, invoices, client
       </section>
 
       {createPortal(
-        <RelatorioImpresso ano={ano} entradas={entradas} transactions={transactions} tasks={tasks} invoices={invoices}
-          clients={clients} businessName={businessName} abertura={abre} meses={r.meses} total={r.recebido} partes={partes} />,
+        <RelatorioImpresso titulo={`Serviços prestados e recebidos em ${ano}`} entradas={entradas} transactions={transactions} tasks={tasks} invoices={invoices}
+          clients={clients} businessName={businessName} abertura={abre} />,
         document.body
       )}
     </div>
