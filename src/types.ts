@@ -125,6 +125,7 @@ export interface Transaction {
   method?: string; // forma de pagamento (PIX, transferência...)
   abatement?: boolean; // pagamento parcial de uma nota (nota segue pendente)
   clientId?: string | null; // cliente de um lançamento manual (sem demanda/nota)
+  natureza?: string | null; // entrada: RECEITA_MEI (pelo MEI) ou SERVICO_PF (pelo CPF)
 }
 
 export interface SocialLink {

@@ -1078,7 +1078,7 @@ const DashboardPage: React.FC = () => {
           />
         );
       case 'declaracao':
-        return <DeclaracaoView transactions={state.transactions} tasks={state.tasks} />;
+        return <DeclaracaoView transactions={state.transactions} tasks={state.tasks} invoices={state.invoices} clients={state.clients} businessName={state.stats.businessName || state.stats.name} onUpdateTransaction={updateTransaction} />;
       case 'budgets':
         return <BudgetBuilder
           clients={state.clients}

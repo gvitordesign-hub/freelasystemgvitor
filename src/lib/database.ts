@@ -390,6 +390,22 @@ export const db = {
         }
     },
 
+    // Mês de abertura do MEI (AAAA-MM), ou null se ainda não abriu
+    mei: {
+        async abertura(): Promise<string | null> {
+            const userId = await getUserId();
+            const { data, error } = await supabase.from('mei_config').select('data_abertura').eq('user_id', userId).maybeSingle();
+            if (error) throw error;
+            return data?.data_abertura?.slice(0, 7) ?? null;
+        },
+        async salvarAbertura(mes: string | null): Promise<void> {
+            const userId = await getUserId();
+            const { error } = await supabase.from('mei_config')
+                .upsert({ user_id: userId, data_abertura: mes ? `${mes}-01` : null }, { onConflict: 'user_id' });
+            if (error) throw error;
+        }
+    },
+
     // Plano da conta (somente leitura: quem altera é o dono do sistema)
     account: {
         async plan(): Promise<AccountPlan | null> {
@@ -416,7 +432,7 @@ export const db = {
         async exportData(): Promise<Record<string, unknown>> {
             const userId = await getUserId();
             const tables = ['user_settings', 'account_plans', 'clients', 'services', 'tasks', 'invoices',
-                'transactions', 'budgets', 'reminders', 'holidays', 'albums', 'portfolio_assets'];
+                'transactions', 'budgets', 'reminders', 'holidays', 'albums', 'portfolio_assets', 'mei_config'];
             const result: Record<string, unknown> = { exported_at: new Date().toISOString(), user_id: userId };
             for (const table of tables) {
                 const { data, error } = await supabase.from(table).select('*').eq('user_id', userId);
