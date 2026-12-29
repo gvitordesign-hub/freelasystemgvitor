@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { APP_NAME } from '@/config/brand';
 import { X, Copy, Check, DollarSign, FileText, Share2, CreditCard, PenLine, ChevronRight, ChevronLeft, Archive, CheckCircle2, LayoutPanelLeft, ListFilter, MessageCircle, Trash2, ExternalLink, Printer, Clock } from 'lucide-react';
 import { Client, Task, Invoice, Transaction } from '../../types';
@@ -837,8 +838,8 @@ ${(localNotes || currentInvoice.notes) ? `\n📝 *Observações:* _${localNotes 
             </div>
          </div>
 
-         {/* Dedicated Printable Area (Clean A4 Document for PDF) */}
-         <div id="printable-area" className="hidden print:block text-slate-900 bg-white font-sans">
+         {/* Direto no body: dentro da janela (position: fixed) a impressão ficava presa a uma folha */}
+         {createPortal(<div id="printable-area" className="hidden print:block text-slate-900 bg-white font-sans">
             <div className="flex justify-between items-start border-b-2 border-slate-900 pb-6 mb-6">
                <div>
                   <h1 className="text-2xl font-black tracking-wider text-slate-900 uppercase">{businessName || APP_NAME}</h1>
@@ -873,7 +874,7 @@ ${(localNotes || currentInvoice.notes) ? `\n📝 *Observações:* _${localNotes 
                </div>
             </div>
 
-            <div className="mb-6 print-avoid-break">
+            <div className="mb-6">
                <h3 className="text-xs font-black uppercase tracking-wider text-slate-700 mb-3">Detalhamento dos Serviços Concluídos</h3>
                <table className="w-full text-left border-collapse border border-slate-300">
                   <thead>
@@ -895,7 +896,7 @@ ${(localNotes || currentInvoice.notes) ? `\n📝 *Observações:* _${localNotes 
                            </tr>
                         ))
                      ) : (
-                        tasks.filter(t => t.clientId === client.id && t.status === 'Concluído').map(t => (
+                        tasks.filter(t => t.clientId === client.id && t.status === 'Concluído').sort(byDate).map(t => (
                            <tr key={t.id} className="print-avoid-break">
                               <td className="p-3 border-r border-slate-200 font-medium text-slate-900">{t.title}</td>
                               <td className="p-3 border-r border-slate-200 text-slate-600">{t.category}</td>
@@ -940,7 +941,7 @@ ${(localNotes || currentInvoice.notes) ? `\n📝 *Observações:* _${localNotes 
             <div className="mt-12 pt-4 border-t border-slate-200 text-center text-[11px] text-slate-400">
                Documento emitido eletronicamente via {APP_NAME}. Qualquer dúvida entre em contato com o prestador responsável.
             </div>
-         </div>
+         </div>, document.body)}
       </div>
    );
 };

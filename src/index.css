@@ -221,9 +221,18 @@ html, body {
 
 /* Media Print Rules for Clean PDF Export */
 @media print {
-  body {
+  /* Na tela, html e body têm a altura da janela e rolagem própria; no papel isso cortaria tudo após a 1ª folha */
+  html, body {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
     background: #ffffff !important;
     color: #000000 !important;
+  }
+
+  /* A área impressa fica direto no body (portal): o app sai do papel e o documento pode ter várias páginas */
+  body:has(> #printable-area) > #root {
+    display: none !important;
   }
 
   body * {
@@ -235,9 +244,7 @@ html, body {
   }
 
   #printable-area {
-    position: absolute !important;
-    left: 0 !important;
-    top: 0 !important;
+    position: static !important;
     width: 100% !important;
     background: #ffffff !important;
     color: #000000 !important;
