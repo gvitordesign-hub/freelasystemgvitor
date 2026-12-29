@@ -99,6 +99,21 @@ export const resumo = (transacoes: Transaction[], tasks: Task[], ano: number) =>
   };
 };
 
+/**
+ * Quanto do teto foi usado. No ano em que o MEI abre no meio, separa o que veio a partir da abertura
+ * do ano todo: a renda anterior no CPF pode contar, mas isso depende de confirmação do contador.
+ * Por isso, excesso causado só por ela vira 'confirmar', e não um alerta de saída do MEI.
+ */
+export const usoDoTeto = (r: ReturnType<typeof resumo>, teto: number, abertura: string | null) => {
+  const anoTodo = Math.max(r.recebido, r.feito);
+  const [ano, mes] = (abertura ?? '').split('-');
+  if (!mes || mes === '01' || !r.meses[0].mes.endsWith(`/${ano}`)) return { usado: anoTodo, anoTodo, separado: false, situacao: situacao(anoTodo, teto) };
+  const depois = r.meses.filter(m => m.mes.slice(0, 2) >= mes);
+  const soma = (k: 'recebido' | 'feito') => depois.reduce((s, m) => s + centavos(m[k]), 0) / 100;
+  const usado = Math.max(soma('recebido'), soma('feito'));
+  return { usado, anoTodo, separado: true, situacao: usado <= teto && anoTodo > teto ? 'confirmar' as const : situacao(usado, teto) };
+};
+
 export interface FiltroRelatorio {
   ano: number;
   /** '01' a '12', ou vazio para o ano inteiro */

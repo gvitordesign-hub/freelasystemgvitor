@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { db } from '@/lib/database';
 import RelatorioAnual from './RelatorioAnual';
-import { entradasDoAno, origem, porOrigem, resumo, situacao, tetoDoAno, NAO_E_SERVICO } from '@/lib/declaracao';
+import { entradasDoAno, origem, porOrigem, resumo, tetoDoAno, usoDoTeto, NAO_E_SERVICO } from '@/lib/declaracao';
 import type { Client, Invoice, Task, Transaction } from '@/types';
 import { getLocalDateString } from '@/utils/dateUtils';
 
@@ -21,6 +21,7 @@ const campo = 'bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-
 const SITUACAO = {
   ok: ['Dentro do teto', 'text-emerald-400', 'bg-emerald-500'],
   atencao: ['Passou de 80% do teto: acompanhe de perto', 'text-amber-400', 'bg-amber-500'],
+  confirmar: ['Dentro do teto desde a abertura. Confirme com o contador a renda anterior', 'text-amber-400', 'bg-amber-500'],
   ate20: ['Passou do teto em até 20%: você paga a diferença e sai do MEI em 1º de janeiro do ano seguinte', 'text-rose-400', 'bg-rose-500'],
   acima: ['Passou do teto em mais de 20%: a saída do MEI é retroativa. Fale com um contador agora', 'text-rose-400', 'bg-rose-500']
 } as const;
@@ -55,10 +56,11 @@ const DeclaracaoView: React.FC<Props> = ({ transactions, tasks, invoices, client
   const entradas = entradasDoAno(transactions, ano);
   const partes = porOrigem(entradas, abre);
   const marcaveis = abre ? entradas.filter(t => t.date.slice(0, 7) >= abre) : [];
-  const abriuNoMeio = !!abre && abre.startsWith(`${ano}-`) && !abre.endsWith('-01');
   const teto = tetoDoAno(ano, abre);
-  const base = Math.max(r.recebido, r.feito);
-  const [texto, cor, barra] = SITUACAO[teto ? situacao(base, teto) : 'ok'];
+  const uso = usoDoTeto(r, teto ?? Infinity, abre);
+  const base = uso.usado;
+  const [texto, cor, barra] = SITUACAO[uso.situacao];
+  const mesDaAbertura = abre?.split('-').reverse().join('/');
   const meses = r.meses.filter(m => m.recebido || m.feito);
 
   const salvarAbertura = (v: string) => {
@@ -108,14 +110,20 @@ const DeclaracaoView: React.FC<Props> = ({ transactions, tasks, invoices, client
 
       {teto && (
         <section className={`${cartao} space-y-2`}>
-          <p className="text-xs text-slate-400">Teto do MEI em {ano}: {brl(teto)}</p>
+          <p className="text-xs text-slate-400">Teto do MEI em {ano}: {brl(teto)}{uso.separado && `, proporcional à abertura em ${mesDaAbertura}`}</p>
+          {uso.separado && <p className="text-xs text-slate-400">Feito a partir de {mesDaAbertura}, com o MEI aberto:</p>}
           <p className="text-2xl font-bold text-white tabular-nums">{brl(base)}</p>
           <div className="h-2 rounded-full bg-slate-800 overflow-hidden" role="img" aria-label={`${Math.round(base / teto * 100)}% do teto`}>
             <div className={`h-full ${barra}`} style={{ width: `${Math.min(100, base / teto * 100)}%` }} />
           </div>
           <p className={`text-sm font-semibold ${cor}`}>{texto}</p>
           <p className="text-xs text-slate-500">Restam {brl(Math.max(0, teto - base))}. Usa o maior entre o recebido e o trabalho concluído, somando MEI e CPF.</p>
-          {abriuNoMeio && <p className="text-xs text-amber-400">A soma inclui o que você recebeu no CPF antes de abrir o MEI, porque pode contar no teto do mesmo ano. Confirme com um contador.</p>}
+          {uso.separado && (
+            <div className="border-t border-slate-800 pt-2 space-y-1">
+              <p className="text-sm text-slate-200 flex flex-wrap justify-between gap-x-3"><span>Ano todo, com o que veio antes pelo CPF</span><span className="font-bold tabular-nums">{brl(uso.anoTodo)}</span></p>
+              <p className="text-xs text-amber-400">{uso.anoTodo > teto ? 'Somando tudo, passa do teto proporcional. ' : ''}Pergunte ao contador se a renda do CPF anterior à abertura conta no teto deste ano.</p>
+            </div>
+          )}
           {antesDoMei && <p className="text-xs text-amber-400">Sem MEI em {ano}: o que você recebeu é renda do seu CPF. A barra é só uma simulação.</p>}
         </section>
       )}

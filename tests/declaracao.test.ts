@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { entradasDoAno, NAO_E_SERVICO, planilha, porCliente, porOrigem, relatorioDeVendas, resumo, situacao, tetoDoAno } from '@/lib/declaracao';
+import { entradasDoAno, NAO_E_SERVICO, planilha, porCliente, porOrigem, relatorioDeVendas, resumo, situacao, tetoDoAno, usoDoTeto } from '@/lib/declaracao';
 import { cnpjValido, cpfValido, formatarDocumento } from '@/lib/documento';
 import type { Client, Invoice, Task, Transaction } from '@/types';
 
@@ -21,6 +21,15 @@ describe('declaração', () => {
     expect(porOrigem(e, '2027-04')).toEqual({ MEI: 200, CPF: 130, 'Falta marcar': 7 });
     expect(porOrigem(e, null)).toEqual({ MEI: 0, CPF: 337, 'Falta marcar': 0 });
     expect(resumo(e, [], 2027).recebido).toBe(337);
+  });
+
+  it('separa o que veio depois da abertura e só alarma quando o excesso é do MEI', () => {
+    const r = resumo([t(17000, '2026-06-10'), t(3000, '2026-12-05')], [], 2026);
+    expect(usoDoTeto(r, 6750, '2026-12')).toEqual({ usado: 3000, anoTodo: 20000, separado: true, situacao: 'confirmar' });
+    expect(usoDoTeto(r, 2000, '2026-12').situacao).toBe('acima');
+    expect(usoDoTeto(r, 90000, '2026-12').situacao).toBe('ok');
+    expect(usoDoTeto(r, 81000, null)).toEqual({ usado: 20000, anoTodo: 20000, separado: false, situacao: 'ok' });
+    expect([usoDoTeto(r, 81000, '2026-01').separado, usoDoTeto(r, 81000, '2025-07').separado]).toEqual([false, false]);
   });
 
   it('calcula o teto proporcional e a situação', () => {
