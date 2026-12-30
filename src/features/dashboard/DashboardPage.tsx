@@ -9,6 +9,7 @@ import { Client, Task, AppState, Status, UserStats, Transaction, DayOfWeek, Budg
 import { INITIAL_STATE, XP_PER_TASK, XP_PER_CLIENT, XP_PER_LEVEL, XP_DAILY_BRIEFING } from '@/constants';
 import { db } from '@/lib/database';
 import { buildFinanceIndex, isStandaloneForecast } from '@/lib/finance';
+import { keepConnected } from '@/lib/realtimeConnection';
 import { supabase } from '@/lib/supabase';
 import GamificationBar from '@/features/dashboard/GamificationBar';
 import Sidebar from '@/features/dashboard/Sidebar';
@@ -149,8 +150,6 @@ const DashboardPage: React.FC = () => {
 
     let active = true;
     let debounceTimer: any = null;
-    let reconnectTimer: any = null;
-    let channel: ReturnType<typeof supabase.channel> | null = null;
 
     const scheduleFetch = () => {
       clearTimeout(debounceTimer);
@@ -161,30 +160,19 @@ const DashboardPage: React.FC = () => {
 
     const REALTIME_TABLES = ['clients', 'tasks', 'transactions', 'invoices', 'user_settings', 'services', 'budgets', 'reminders'];
 
-    const setupRealtime = () => {
-      const ch = supabase.channel(`gvitor-sync-${user.id}-${Date.now()}`);
-      REALTIME_TABLES.forEach(table => {
-        ch.on('postgres_changes', { event: '*', schema: 'public', table, filter: `user_id=eq.${user.id}` }, scheduleFetch);
-      });
-      ch.subscribe((status) => {
-        if (!active) return;
-        if (status === 'SUBSCRIBED') {
-          setSyncStatus('synced');
-        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-          setSyncStatus('error');
-          clearTimeout(reconnectTimer);
-          reconnectTimer = setTimeout(() => {
-            if (!active) return;
-            supabase.removeChannel(ch);
-            channel = setupRealtime();
-            fetchData(true);
-          }, 4000);
-        }
-      });
-      return ch;
-    };
-
-    channel = setupRealtime();
+    const disconnect = keepConnected({
+      open: onStatus => {
+        const ch = supabase.channel(`gvitor-sync-${user.id}-${Date.now()}`);
+        REALTIME_TABLES.forEach(table => {
+          ch.on('postgres_changes', { event: '*', schema: 'public', table, filter: `user_id=eq.${user.id}` }, scheduleFetch);
+        });
+        return ch.subscribe(onStatus);
+      },
+      close: ch => { supabase.removeChannel(ch); },
+      onUp: () => setSyncStatus('synced'),
+      onDown: () => setSyncStatus('error'),
+      onRetry: () => fetchData(true),
+    });
 
     const handleSyncEvent = () => {
       if (document.visibilityState === 'visible' && active) fetchData(true);
@@ -196,11 +184,10 @@ const DashboardPage: React.FC = () => {
     return () => {
       active = false;
       clearTimeout(debounceTimer);
-      clearTimeout(reconnectTimer);
       document.removeEventListener('visibilitychange', handleSyncEvent);
       window.removeEventListener('focus', handleSyncEvent);
       window.removeEventListener('online', handleSyncEvent);
-      if (channel) supabase.removeChannel(channel);
+      disconnect();
     };
   }, [user, fetchData]);
 
@@ -509,6 +496,23 @@ const DashboardPage: React.FC = () => {
     }
   }, []);
 
+  // O recebimento já foi gravado: se só a marca falhar, avisa sem refazer o pagamento
+  const saveFiscalMark = useCallback(async (salvar: () => Promise<void>) => {
+    try {
+      await salvar();
+      return true;
+    } catch (e) {
+      console.error('Error saving fiscal mark:', e);
+      toast.error('A marca de nota fiscal não foi salva. Marque de novo na nota ou na Declaração.');
+      return false;
+    }
+  }, [toast]);
+
+  const markInvoiceFiscal = useCallback(async (invoiceId: string, comNota: boolean) => {
+    if (await saveFiscalMark(() => db.marcarNota(invoiceId, comNota))) toast.success(comNota ? 'Nota marcada com nota fiscal.' : 'Nota marcada sem nota fiscal.');
+    await fetchData(true);
+  }, [saveFiscalMark, fetchData, toast]);
+
   /**
    * Regra única de pagamento: a nota é a fonte da verdade.
    * - Campos de cadastro (título, observações, valor total) são gravados só se mudaram.
@@ -516,7 +520,7 @@ const DashboardPage: React.FC = () => {
    * - Pago → Pendente: db.invoices.reopen().
    * Editar observações NUNCA mexe nas transações.
    */
-  const updateInvoice = useCallback(async (updated: Invoice, opts?: { method?: string }) => {
+  const updateInvoice = useCallback(async (updated: Invoice, opts?: { method?: string; comNota?: boolean }) => {
     const current = stateRef.current.invoices.find(i => i.id === updated.id);
     if (!current) return;
 
@@ -550,6 +554,7 @@ const DashboardPage: React.FC = () => {
       if (payNow || repay) {
         const paidDate = getLocalDateString(updated.paidAt ? new Date(updated.paidAt) : new Date());
         await db.invoices.pay(updated.id, paidDate, opts?.method);
+        if (opts?.comNota !== undefined) await saveFiscalMark(() => db.marcarNota(updated.id, opts.comNota!));
         toast.success(repay ? 'Valor da nota atualizado e caixa reajustado.' : 'Nota quitada e lançada no caixa.');
       } else if (reopenNow) {
         await db.invoices.reopen(updated.id);
@@ -562,7 +567,7 @@ const DashboardPage: React.FC = () => {
       // Fonte da verdade: recarrega do banco (desfaz o otimismo se algo falhou)
       fetchData(true);
     }
-  }, [fetchData, toast]);
+  }, [fetchData, toast, saveFiscalMark]);
 
   const addTask = useCallback(async (task: Omit<Task, 'id'>) => {
     try {
@@ -644,7 +649,7 @@ const DashboardPage: React.FC = () => {
   }, [toast, fetchData]);
 
   /** Abatimento: pagamento parcial; entra no caixa e a nota segue pendente. */
-  const addAbatement = useCallback(async (invoice: Invoice, amount: number, date: string, method: string) => {
+  const addAbatement = useCallback(async (invoice: Invoice, amount: number, date: string, method: string, comNota: boolean) => {
     try {
       const client = stateRef.current.clients.find(c => c.id === invoice.clientId);
       const label = client ? (client.company || client.name) : '';
@@ -660,12 +665,14 @@ const DashboardPage: React.FC = () => {
         abatement: true
       });
       setState(prev => ({ ...prev, transactions: [...prev.transactions, newTx] }));
+      await saveFiscalMark(() => db.marcarNota(invoice.id, comNota));
+      fetchData(true);
       toast.success('Abatimento registrado no caixa. A nota segue pendente.');
     } catch (e) {
       console.error('Error adding abatement:', e);
       toast.error(errorMessage(e, 'Não foi possível registrar o abatimento.'));
     }
-  }, [toast]);
+  }, [toast, saveFiscalMark, fetchData]);
 
   const updateTask = useCallback(async (taskId: string, updatedTask: Omit<Task, 'id'> | Partial<Task>) => {
     try {
@@ -877,6 +884,13 @@ const DashboardPage: React.FC = () => {
         toast.success('Demanda concluída. O valor fica a receber pela nota.');
       } else {
         toast.success(received ? 'Recebimento registrado no caixa.' : 'Demanda concluída; recebimento previsto no caixa.');
+      }
+      if (received && receipt) {
+        await saveFiscalMark(async () => {
+          if (task.invoiceId) return db.marcarNota(task.invoiceId, receipt.comNota);
+          const tx = await db.transactions.findEntradaByTask(task.id);
+          if (tx) await db.marcarRecebimentos([tx.id], receipt.comNota ? { com_nf: true, natureza: 'RECEITA_MEI' } : { com_nf: false });
+        });
       }
     } catch (e) {
       console.error('Error confirming payment:', e);
@@ -1281,7 +1295,7 @@ const DashboardPage: React.FC = () => {
           onQuickAddInvoice={addInvoice}
         />
       }
-      {pendingPaymentTask && <PaymentModal task={pendingPaymentTask} onConfirm={handleConfirmPayment} onClose={() => setPendingPaymentTask(null)} />}
+      {pendingPaymentTask && <PaymentModal task={pendingPaymentTask} comNota={!!pendingPaymentTask.invoiceId && (buildFinanceIndex(state.tasks, state.invoices, state.transactions).entradasByInvoice.get(pendingPaymentTask.invoiceId) ?? []).some(t => t.status === 'Pago' && t.com_nf)} onConfirm={handleConfirmPayment} onClose={() => setPendingPaymentTask(null)} />}
       {
         selectedClientForInvoice && <ProjectNoteModal
           client={selectedClientForInvoice}
@@ -1291,6 +1305,7 @@ const DashboardPage: React.FC = () => {
           allTasks={state.tasks}
           onAddAbatement={addAbatement}
           onDeleteAbatement={deleteTransaction}
+          onMarkFiscal={markInvoiceFiscal}
           pixKey={state.stats.pixKey || ''}
           businessName={state.stats.businessName || state.stats.name}
           onUpdateInvoice={updateInvoice}

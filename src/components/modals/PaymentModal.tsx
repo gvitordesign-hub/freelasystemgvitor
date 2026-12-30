@@ -6,11 +6,13 @@ import ReceiptModal, { ReceiptResult } from './ReceiptModal';
 
 interface PaymentModalProps {
   task: Task;
+  /** a nota da demanda já está marcada com nota fiscal */
+  comNota?: boolean;
   onConfirm: (received: boolean, receipt?: ReceiptResult) => void;
   onClose: () => void;
 }
 
-const PaymentModal: React.FC<PaymentModalProps> = ({ task, onConfirm, onClose }) => {
+const PaymentModal: React.FC<PaymentModalProps> = ({ task, comNota, onConfirm, onClose }) => {
   const [askReceipt, setAskReceipt] = useState(false);
 
   if (askReceipt) {
@@ -18,6 +20,7 @@ const PaymentModal: React.FC<PaymentModalProps> = ({ task, onConfirm, onClose })
       <ReceiptModal
         title={`Tarefa: ${task.title}`}
         amount={Number(task.value) || 0}
+        comNota={comNota}
         onConfirm={(receipt) => onConfirm(true, receipt)}
         onClose={() => setAskReceipt(false)}
       />

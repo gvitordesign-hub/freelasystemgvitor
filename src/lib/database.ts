@@ -392,11 +392,24 @@ export const db = {
     },
 
     // Marca de nota fiscal: vale para todos os recebimentos da mesma nota, de uma vez
-    async marcarRecebimentos(ids: string[], marca: { natureza: 'RECEITA_MEI' | 'SERVICO_PF'; com_nf: boolean }): Promise<void> {
+    async marcarRecebimentos(ids: string[], marca: { natureza?: 'RECEITA_MEI' | 'SERVICO_PF'; com_nf: boolean }): Promise<void> {
         const userId = await getUserId();
         const { data, error } = await supabase.from('transactions').update(marca).in('id', ids).eq('user_id', userId).select('id');
         if (error) throw error;
         if (data.length !== ids.length) throw new Error('Nem todos os recebimentos foram encontrados. Recarregue a página.');
+    },
+
+    // Mesma marca, a partir da nota: acha no banco todos os recebimentos dela (diretos ou pelas demandas)
+    async marcarNota(invoiceId: string, comNota: boolean): Promise<void> {
+        const userId = await getUserId();
+        const { data: demandas, error: e1 } = await supabase.from('tasks').select('id').eq('invoice_id', invoiceId).eq('user_id', userId);
+        if (e1) throw e1;
+        const ids = demandas.map(t => t.id);
+        let q = supabase.from('transactions').update(comNota ? { com_nf: true, natureza: 'RECEITA_MEI' } : { com_nf: false })
+            .eq('user_id', userId).eq('type', 'Entrada').eq('status', 'Pago');
+        q = ids.length ? q.or(`invoice_id.eq.${invoiceId},task_id.in.(${ids.join(',')})`) : q.eq('invoice_id', invoiceId);
+        const { error } = await q;
+        if (error) throw error;
     },
 
     // Mês de abertura do MEI (AAAA-MM), ou null se ainda não abriu

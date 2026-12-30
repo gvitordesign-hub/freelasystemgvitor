@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { APP_NAME } from '@/config/brand';
 import { X, Copy, Check, DollarSign, FileText, Share2, CreditCard, PenLine, ChevronRight, ChevronLeft, Archive, CheckCircle2, LayoutPanelLeft, ListFilter, MessageCircle, Trash2, ExternalLink, Printer, Clock } from 'lucide-react';
 import { Client, Task, Invoice, Transaction } from '../../types';
-import ReceiptModal, { ReceiptResult } from './ReceiptModal';
+import ReceiptModal, { NotaFiscal, ReceiptResult } from './ReceiptModal';
 import { buildFinanceIndex, invoiceSummary, clientFinancials } from '@/lib/finance';
 import { useToast } from '@/context/ToastContext';
 
@@ -14,11 +14,13 @@ interface ProjectNoteModalProps {
    transactions: Transaction[];
    /** todas as demandas (o índice financeiro precisa enxergar demandas de outros clientes dentro da nota) */
    allTasks: Task[];
-   onAddAbatement: (invoice: Invoice, amount: number, date: string, method: string) => void;
+   onAddAbatement: (invoice: Invoice, amount: number, date: string, method: string, comNota: boolean) => void;
    onDeleteAbatement: (id: string) => void;
+   /** marca a nota inteira como recebida com ou sem nota fiscal */
+   onMarkFiscal: (invoiceId: string, comNota: boolean) => Promise<void>;
    pixKey: string;
   businessName?: string; // marca da conta, no cabeçalho do PDF
-   onUpdateInvoice: (invoice: Invoice, opts?: { method?: string }) => void;
+   onUpdateInvoice: (invoice: Invoice, opts?: { method?: string; comNota?: boolean }) => void;
    onDeleteInvoice: (id: string) => void;
    onUpdatePix: (pix: string) => void;
    onClose: () => void;
@@ -70,6 +72,7 @@ const ProjectNoteModal: React.FC<ProjectNoteModalProps> = ({
    allTasks,
    onAddAbatement,
    onDeleteAbatement,
+   onMarkFiscal,
    pixKey,
    businessName,
    onUpdateInvoice, 
@@ -80,6 +83,7 @@ const ProjectNoteModal: React.FC<ProjectNoteModalProps> = ({
    const toast = useToast();
    const [showReceipt, setShowReceipt] = useState(false);
    const [showAbatement, setShowAbatement] = useState(false);
+   const [savingFiscal, setSavingFiscal] = useState(false);
    const brl = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
    // Mesma regra de lib/finance: recebido = todas as entradas pagas da nota (abatimentos + demandas)
    const fidx = useMemo(() => buildFinanceIndex(allTasks, invoices, transactions), [allTasks, invoices, transactions]);
@@ -320,7 +324,7 @@ ${(localNotes || currentInvoice.notes) ? `\n📝 *Observações:* _${localNotes 
       }
       // meio-dia local evita o dia "voltar" ao converter para UTC
       const paidAt = new Date(`${receipt.date}T12:00:00`).toISOString();
-      onUpdateInvoice({ ...targetInvoice, status: 'Pago', paidAt }, { method: receipt.method });
+      onUpdateInvoice({ ...targetInvoice, status: 'Pago', paidAt }, { method: receipt.method, comNota: receipt.comNota });
       setShowReceipt(false);
    };
 
@@ -350,6 +354,7 @@ ${(localNotes || currentInvoice.notes) ? `\n📝 *Observações:* _${localNotes 
    })();
    const currentAbated = currentInvoice ? abatedOf(currentInvoice.id) : 0;
    const currentAbatements = currentInvoice ? (fidx.entradasByInvoice.get(currentInvoice.id) || []).filter(a => a.status === 'Pago').sort((a, b) => a.date.localeCompare(b.date)) : [];
+   const currentComNota = currentAbatements.some(a => a.com_nf);
    const remainingAmount = Math.max((Number(receiptAmount) || 0) - currentAbated, 0);
 
    return (
@@ -358,6 +363,7 @@ ${(localNotes || currentInvoice.notes) ? `\n📝 *Observações:* _${localNotes 
             <ReceiptModal
                title={`Nota: ${currentInvoice.title}`}
                amount={remainingAmount}
+               comNota={currentComNota}
                detail={currentAbated > 0
                   ? `Já foram recebidos ${brl(currentAbated)}; só o restante entra no caixa.`
                   : invoiceTasks.length > 0 ? `Um lançamento por demanda (${invoiceTasks.length}), somando o total da nota.` : undefined}
@@ -370,12 +376,13 @@ ${(localNotes || currentInvoice.notes) ? `\n📝 *Observações:* _${localNotes 
                heading="Abater valor da nota"
                title={`Nota: ${currentInvoice.title}`}
                amount={remainingAmount}
+               comNota={currentComNota}
                editableAmount
                maxAmount={remainingAmount}
                confirmLabel="Registrar abatimento"
                detail="A nota continua pendente com o valor original; o restante a pagar diminui."
                onConfirm={(r) => {
-                  onAddAbatement(currentInvoice, r.amount || 0, r.date, r.method);
+                  onAddAbatement(currentInvoice, r.amount || 0, r.date, r.method, r.comNota);
                   setShowAbatement(false);
                }}
                onClose={() => setShowAbatement(false)}
@@ -704,6 +711,13 @@ ${(localNotes || currentInvoice.notes) ? `\n📝 *Observações:* _${localNotes 
                                     </button>
                                  )}
                               </div>
+                              {currentInvoice && currentAbatements.length > 0 && (
+                                 <NotaFiscal
+                                    comNota={currentComNota}
+                                    disabled={savingFiscal}
+                                    onChange={async v => { setSavingFiscal(true); await onMarkFiscal(currentInvoice.id, v); setSavingFiscal(false); }}
+                                 />
+                              )}
                               {currentAbatements.length > 0 && (
                                  <ul className="divide-y divide-slate-800 text-xs">
                                     {currentAbatements.map(a => (

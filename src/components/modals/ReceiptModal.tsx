@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import { X, DollarSign, Calendar } from 'lucide-react';
 import { getLocalDateString, formatDateBR } from '@/utils/dateUtils';
 
@@ -8,6 +8,7 @@ export interface ReceiptResult {
   date: string; // YYYY-MM-DD (data local)
   method: string;
   amount?: number; // só quando o valor é digitável (abatimento)
+  comNota: boolean; // recebido com nota fiscal emitida: a Declaração usa esta marca
 }
 
 interface ReceiptModalProps {
@@ -20,15 +21,35 @@ interface ReceiptModalProps {
   /** o que será lançado, para a prévia (ex.: "2 lançamentos") */
   detail?: string;
   confirmLabel?: string;
+  /** como a nota já está marcada */
+  comNota?: boolean;
   onConfirm: (result: ReceiptResult) => void;
   onClose: () => void;
 }
 
+/** Com ou sem nota fiscal. Vale para a nota do cliente inteira e aparece igual na Declaração. */
+export const NotaFiscal: React.FC<{ comNota: boolean; onChange: (v: boolean) => void; disabled?: boolean }> = ({ comNota, onChange, disabled }) => {
+  const nome = useId();
+  return (
+    <fieldset disabled={disabled} className="disabled:opacity-60">
+      <legend className="block text-xs font-semibold text-slate-400 mb-1.5">Nota fiscal</legend>
+      <div className="inline-flex rounded-xl border border-slate-700 overflow-hidden">
+        {([[false, 'Sem nota fiscal'], [true, 'Com nota fiscal']] as const).map(([v, texto]) => (
+          <label key={texto} className={`px-3 sm:px-4 py-2.5 text-sm font-semibold cursor-pointer has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 ${comNota === v ? 'bg-slate-100 text-slate-950' : 'bg-slate-800 text-slate-300'}`}>
+            <input type="radio" name={nome} className="sr-only" checked={comNota === v} onChange={() => onChange(v)} />{texto}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+};
+
 /** Único ponto de "Registrar recebimento": data, forma de pagamento e prévia do lançamento no caixa. */
-const ReceiptModal: React.FC<ReceiptModalProps> = ({ title, amount: initialAmount, detail, confirmLabel = 'Registrar recebimento', editableAmount, maxAmount, heading = 'Registrar recebimento', onConfirm, onClose }) => {
+const ReceiptModal: React.FC<ReceiptModalProps> = ({ title, amount: initialAmount, detail, confirmLabel = 'Registrar recebimento', editableAmount, maxAmount, heading = 'Registrar recebimento', comNota: comNotaInicial = false, onConfirm, onClose }) => {
   const today = getLocalDateString();
   const [date, setDate] = useState(today);
   const [method, setMethod] = useState('PIX');
+  const [comNota, setComNota] = useState(comNotaInicial);
   const [busy, setBusy] = useState(false);
   const [amountText, setAmountText] = useState(editableAmount ? '' : String(initialAmount));
 
@@ -106,6 +127,8 @@ const ReceiptModal: React.FC<ReceiptModalProps> = ({ title, amount: initialAmoun
             </label>
           </div>
 
+          <NotaFiscal comNota={comNota} onChange={setComNota} />
+
           <p className="text-sm text-slate-300 bg-slate-800/60 border border-slate-700 rounded-xl px-4 py-3">
             Vai lançar <strong className="text-emerald-400 tabular-nums">{brl}</strong> no caixa em{' '}
             <strong>{date ? formatDateBR(date) : '—'}</strong> via {method}.
@@ -118,7 +141,7 @@ const ReceiptModal: React.FC<ReceiptModalProps> = ({ title, amount: initialAmoun
             </button>
             <button
               disabled={!date || busy || invalidAmount}
-              onClick={() => { setBusy(true); onConfirm({ date, method, amount: editableAmount ? amount : undefined }); }}
+              onClick={() => { setBusy(true); onConfirm({ date, method, amount: editableAmount ? amount : undefined, comNota }); }}
               className="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-sm font-bold cursor-pointer"
             >
               {confirmLabel}
