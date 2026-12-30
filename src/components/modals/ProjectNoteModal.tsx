@@ -4,7 +4,7 @@ import { APP_NAME } from '@/config/brand';
 import { X, Copy, Check, DollarSign, FileText, Share2, CreditCard, PenLine, ChevronRight, ChevronLeft, Archive, CheckCircle2, LayoutPanelLeft, ListFilter, MessageCircle, Trash2, ExternalLink, Printer, Clock } from 'lucide-react';
 import { Client, Task, Invoice, Transaction } from '../../types';
 import ReceiptModal, { NotaFiscal, ReceiptResult } from './ReceiptModal';
-import { buildFinanceIndex, invoiceSummary, clientFinancials } from '@/lib/finance';
+import { buildFinanceIndex, invoiceSummary, clientFinancials, clientOpenItems } from '@/lib/finance';
 import { useToast } from '@/context/ToastContext';
 
 interface ProjectNoteModalProps {
@@ -28,6 +28,8 @@ interface ProjectNoteModalProps {
 
 // Ordem em que foram feitas (data yyyy-mm-dd), da mais antiga para a mais nova
 const byDate = (a: Task, b: Task) => (a.date || '').localeCompare(b.date || '');
+
+const semPrefixo = (descricao: string) => descricao.replace(/^(Serviço|Previsto): /, '').trim();
 
 // Failsafe clipboard copy function
 const copyToClipboard = async (text: string): Promise<boolean> => {
@@ -88,6 +90,7 @@ const ProjectNoteModal: React.FC<ProjectNoteModalProps> = ({
    // Mesma regra de lib/finance: recebido = todas as entradas pagas da nota (abatimentos + demandas)
    const fidx = useMemo(() => buildFinanceIndex(allTasks, invoices, transactions), [allTasks, invoices, transactions]);
    const abatedOf = (invId: string) => { const inv = invoices.find(i => i.id === invId); return inv ? invoiceSummary(inv, fidx).received : 0; };
+   const openItems = useMemo(() => clientOpenItems(client, invoices, transactions, fidx), [client, invoices, transactions, fidx]);
    const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(null);
    const [mobileView, setMobileView] = useState<'list' | 'detail'>('detail');
    const [copied, setCopied] = useState(false);
@@ -229,44 +232,31 @@ ${(localNotes || currentInvoice.notes) ? `\n📝 *Observações:* _${localNotes 
       `.trim();
    };
 
+   // Só o que falta receber: notas quitadas ficam de fora
    const buildWhatsAppTextMaster = () => {
       const companyName = client.company || client.name;
-      let grandTotal = 0;
+      const preco = (v: number) => showIndividualPrices ? `: _${brl(Number(v) || 0)}_` : '';
 
-      const allText = clientInvoices.map(inv => {
-         const invTasks = tasks.filter(t => t.invoiceId === inv.id && t.status === 'Concluído').sort(byDate);
-         const total = inv.customValue !== undefined && inv.customValue !== null
-            ? inv.customValue
-            : invTasks.reduce((a, c) => a + c.value, 0);
-         
-         const abated = inv.status === 'Pendente' ? abatedOf(inv.id) : 0;
-         grandTotal += Math.max(total - abated, 0);
-
-         const taskLines = invTasks.map(t => {
-            const isQuick = t.category === 'Demanda Rápida';
-            if (isQuick) return `  ⚡ *${t.title}* _(Lembrete)_`;
-            
-            const mainLine = showIndividualPrices 
-               ? `  ▫️ *${t.title}*: _R$ ${t.value.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}_`
-               : `  ▫️ *${t.title}*`;
-
-            if (t.deliverables && t.deliverables.length > 0) {
-               const subLines = t.deliverables.map(d => 
-                  `     ↳ ${d.completed ? '✅' : '⏳'} _${d.title}_${showIndividualPrices ? ` (R$ ${Number(d.value || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })})` : ''}`
-               ).join('\n');
-               return `${mainLine}\n${subLines}`;
-            }
-
-            return mainLine;
+      const notas = openItems.notes.map(({ invoice, tasks: servicos, summary }) => {
+         const linhas = servicos.map(t => {
+            if (t.category === 'Demanda Rápida') return `  ⚡ *${t.title}* _(Lembrete)_`;
+            const itens = (t.deliverables || []).map(d =>
+               `\n     ↳ ${d.completed ? '✅' : '⏳'} _${d.title}_${showIndividualPrices ? ` (${brl(Number(d.value) || 0)})` : ''}`
+            ).join('');
+            return `  ▫️ *${t.title}*${preco(t.value)}${t.status === 'Concluído' ? '' : ' _(em andamento)_'}${itens}`;
          }).join('\n');
+         const recebido = summary.received > 0
+            ? `\n➖ *Já recebido:* ${brl(summary.received)}\n✅ *Restante:* *${brl(summary.remaining)}*` : '';
+         return `📌 *NOTA: ${invoice.title.toUpperCase()}*\n${linhas ? `${linhas}\n` : ''}💵 *Total da nota:* *${brl(summary.total)}*${recebido}`;
+      });
+      if (openItems.standalone.length > 0) {
+         notas.push(`📌 *SERVIÇOS SEM NOTA*\n${openItems.standalone.map(t => `  ▫️ *${semPrefixo(t.description)}*: ${brl(Number(t.value) || 0)}`).join('\n')}`);
+      }
 
-         return `📌 *NOTA: ${inv.title.toUpperCase()}*\n${taskLines || '  _(Sem demandas concluídas)_'}\n💵 *Subtotal:* *R$ ${total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}*${abated > 0 ? `\n➖ *Já recebido:* R$ ${abated.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}\n✅ *Restante:* *R$ ${Math.max(total - abated, 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}*` : ''}`;
-      }).join('\n\n');
-
-      const header = `📑 *RELATÓRIO DE COBRANÇA MASTER* 📑\n👤 *Cliente:* *${companyName}*\n\n`;
-      const pix = localPix ? `\n\n💳 *TOTAL GERAL:* *R$ ${grandTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}*\n🔑 *CHAVE PIX:* \`${localPix}\`\n\n🙏 _Agradecemos a parceria!_` : `\n\n💳 *TOTAL GERAL:* *R$ ${grandTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}*\n\n🙏 _Agradecemos a parceria!_`;
-
-      return `${header}${allText}${pix}`.trim();
+      const corpo = notas.length > 0
+         ? `${notas.join('\n\n')}\n\n💳 *TOTAL A PAGAR:* *${brl(openItems.total)}*${localPix ? `\n🔑 *CHAVE PIX:* \`${localPix}\`` : ''}`
+         : '✅ Nenhum valor em aberto.';
+      return `📑 *RELATÓRIO DE COBRANÇA MASTER* 📑\n👤 *Cliente:* *${companyName}*\n\n${corpo}\n\n🙏 _Agradecemos a parceria!_`;
    };
 
    const handleExportSingle = async () => {
@@ -345,6 +335,8 @@ ${(localNotes || currentInvoice.notes) ? `\n📝 *Observações:* _${localNotes 
 
    const isCustomValueActive = currentInvoice && currentInvoice.customValue !== undefined && currentInvoice.customValue !== null;
 
+   const diferencaTotal = invoiceCalculatedTotal - (Number(currentInvoice?.customValue) || 0);
+
    const receiptAmount = (() => {
       if (editingTotal) {
          const parsed = parseCurrency(localTotal);
@@ -408,7 +400,7 @@ ${(localNotes || currentInvoice.notes) ? `\n📝 *Observações:* _${localNotes 
                      <Archive size={16} className="text-[var(--primary-color)]" />
                      <div className="flex flex-col">
                         <span className="text-xs font-bold uppercase tracking-tight">Resumo Master</span>
-                        <span className="text-[11px] opacity-60">Todas as notas ativas</span>
+                        <span className="text-[11px] opacity-60">O que falta receber</span>
                      </div>
                   </button>
 
@@ -547,7 +539,7 @@ ${(localNotes || currentInvoice.notes) ? `\n📝 *Observações:* _${localNotes 
                            <div className="bg-amber-500/10 p-6 rounded-3xl border border-amber-500/20">
                               <h4 className="text-[11px] font-black text-amber-400 uppercase mb-2 tracking-wide">Total Pendente</h4>
                               <p className="text-3xl font-black text-amber-400">R$ {masterPendingTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
-                              <p className="text-[11px] text-amber-500/80 mt-1 font-bold">{clientInvoices.filter(i => i.status === 'Pendente').length} notas a receber</p>
+                              <p className="text-[11px] text-amber-500/80 mt-1 font-bold">{clientFin.pendingInvoices} {clientFin.pendingInvoices === 1 ? 'nota' : 'notas'} a receber</p>
                            </div>
                         </div>
 
@@ -660,6 +652,12 @@ ${(localNotes || currentInvoice.notes) ? `\n📝 *Observações:* _${localNotes 
                                        Restaurar automático (R$ {invoiceCalculatedTotal.toLocaleString('pt-BR')})
                                     </button>
                                  </div>
+                              )}
+
+                              {isCustomValueActive && currentInvoice?.status === 'Pendente' && Math.abs(diferencaTotal) > 0.009 && (
+                                 <p role="status" className="text-xs text-amber-400 sm:text-right max-w-xs">
+                                    Os serviços somam {brl(invoiceCalculatedTotal)}, {brl(Math.abs(diferencaTotal))} {diferencaTotal > 0 ? 'a mais' : 'a menos'} que este total. O valor digitado não muda quando você adiciona serviços.
+                                 </p>
                               )}
 
                               <div className="flex gap-2 pt-1">
@@ -889,7 +887,7 @@ ${(localNotes || currentInvoice.notes) ? `\n📝 *Observações:* _${localNotes 
             </div>
 
             <div className="mb-6">
-               <h3 className="text-xs font-black uppercase tracking-wider text-slate-700 mb-3">Detalhamento dos Serviços Concluídos</h3>
+               <h3 className="text-xs font-black uppercase tracking-wider text-slate-700 mb-3">{selectedInvoiceId ? 'Detalhamento dos Serviços Concluídos' : 'Notas em aberto'}</h3>
                <table className="w-full text-left border-collapse border border-slate-300">
                   <thead>
                      <tr className="bg-slate-100 border-b border-slate-300 text-slate-700 text-xs uppercase font-bold">
@@ -910,15 +908,35 @@ ${(localNotes || currentInvoice.notes) ? `\n📝 *Observações:* _${localNotes 
                            </tr>
                         ))
                      ) : (
-                        tasks.filter(t => t.clientId === client.id && t.status === 'Concluído').sort(byDate).map(t => (
-                           <tr key={t.id} className="print-avoid-break">
-                              <td className="p-3 border-r border-slate-200 font-medium text-slate-900">{t.title}</td>
-                              <td className="p-3 border-r border-slate-200 text-slate-600">{t.category}</td>
-                              <td className="p-3 text-right font-bold text-slate-900">
-                                 {t.category === 'Demanda Rápida' ? 'Lembrete' : `R$ ${t.value.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`}
-                              </td>
-                           </tr>
-                        ))
+                        <>
+                           {openItems.notes.map(({ invoice, tasks: servicos, summary }) => (
+                              <React.Fragment key={invoice.id}>
+                                 <tr className="bg-slate-50 print-avoid-break"><td colSpan={3} className="p-3 font-black uppercase text-slate-900">Nota: {invoice.title}</td></tr>
+                                 {servicos.map(t => (
+                                    <tr key={t.id} className="print-avoid-break">
+                                       <td className="p-3 border-r border-slate-200 font-medium text-slate-900">{t.title}{t.status !== 'Concluído' && ' (em andamento)'}</td>
+                                       <td className="p-3 border-r border-slate-200 text-slate-600">{t.category}</td>
+                                       <td className="p-3 text-right font-bold text-slate-900">{t.category === 'Demanda Rápida' ? 'Lembrete' : brl(Number(t.value) || 0)}</td>
+                                    </tr>
+                                 ))}
+                                 <tr className="print-avoid-break">
+                                    <td colSpan={3} className="p-3 text-right text-slate-700">
+                                       Total da nota: <strong>{brl(summary.total)}</strong>
+                                       {summary.received > 0 && <> · Já recebido: <strong>{brl(summary.received)}</strong></>}
+                                       {' '}· Falta pagar: <strong className="text-slate-900">{brl(summary.remaining)}</strong>
+                                    </td>
+                                 </tr>
+                              </React.Fragment>
+                           ))}
+                           {openItems.standalone.map(t => (
+                              <tr key={t.id} className="print-avoid-break">
+                                 <td className="p-3 border-r border-slate-200 font-medium text-slate-900">{semPrefixo(t.description)}</td>
+                                 <td className="p-3 border-r border-slate-200 text-slate-600">Sem nota</td>
+                                 <td className="p-3 text-right font-bold text-slate-900">{brl(Number(t.value) || 0)}</td>
+                              </tr>
+                           ))}
+                           {openItems.total === 0 && <tr><td colSpan={3} className="p-3 text-slate-600">Nenhum valor em aberto.</td></tr>}
+                        </>
                      )}
                   </tbody>
                </table>
@@ -946,7 +964,7 @@ ${(localNotes || currentInvoice.notes) ? `\n📝 *Observações:* _${localNotes 
                      R$ {
                         selectedInvoiceId
                            ? (currentInvoice?.customValue ?? invoiceTasks.filter(t => t.status === 'Concluído').reduce((a, c) => a + c.value, 0)).toLocaleString('pt-BR', { minimumFractionDigits: 2 })
-                           : tasks.filter(t => t.clientId === client.id && t.status === 'Concluído').reduce((a, c) => a + c.value, 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })
+                           : openItems.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })
                      }
                   </p>
                </div>

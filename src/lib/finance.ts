@@ -119,6 +119,28 @@ export const clientFinancials = (
   return { paid: round2(paid), pending: round2(pending), pendingInvoices, oldestOpenInvoice };
 };
 
+export interface OpenItems {
+  notes: { invoice: Invoice; tasks: Task[]; summary: InvoiceSummary }[];
+  standalone: Transaction[];
+  total: number;
+}
+
+/** O que o cliente ainda deve: notas com saldo e pendentes avulsos. O total é igual ao `pending` de clientFinancials. */
+export const clientOpenItems = (client: Client, invoices: Invoice[], transactions: Transaction[], idx: FinanceIndex): OpenItems => {
+  const notes = invoices
+    .filter(i => i.clientId === client.id && i.status === 'Pendente')
+    .map(invoice => ({
+      invoice,
+      tasks: [...(idx.tasksByInvoice.get(invoice.id) || [])].sort((a, b) => (a.date || '').localeCompare(b.date || '')),
+      summary: invoiceSummary(invoice, idx)
+    }))
+    .filter(n => n.summary.remaining > 0.009)
+    .sort((a, b) => a.invoice.createdAt.localeCompare(b.invoice.createdAt));
+  const standalone = transactions.filter(tx => isStandaloneForecast(tx, idx) && clientIdOfTx(tx, idx) === client.id && num(tx.value) > 0);
+  const total = notes.reduce((s, n) => s + n.summary.remaining, 0) + standalone.reduce((s, tx) => s + num(tx.value), 0);
+  return { notes, standalone, total: round2(total) };
+};
+
 export interface Receivables {
   total: number;
   fromInvoices: number;
