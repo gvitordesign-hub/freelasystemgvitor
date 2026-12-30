@@ -18,8 +18,8 @@ describe('declaração', () => {
   it('separa MEI e CPF e mantém no teto o que veio antes de abrir', () => {
     const e = entradasDoAno([t(100, '2027-01-10', { natureza: 'RECEITA_MEI' }), t(200, '2027-05-05', { natureza: 'RECEITA_MEI' }),
       t(30, '2027-05-06', { natureza: 'SERVICO_PF' }), t(7, '2027-05-07')], 2027);
-    expect(porOrigem(e, '2027-04')).toEqual({ MEI: 200, CPF: 130, 'Falta marcar': 7 });
-    expect(porOrigem(e, null)).toEqual({ MEI: 0, CPF: 337, 'Falta marcar': 0 });
+    expect(porOrigem(e, '2027-04')).toEqual({ MEI: 207, CPF: 130 });
+    expect(porOrigem(e, null)).toEqual({ MEI: 0, CPF: 337 });
     expect(resumo(e, [], 2027).recebido).toBe(337);
   });
 

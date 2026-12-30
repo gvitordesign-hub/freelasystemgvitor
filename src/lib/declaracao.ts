@@ -32,17 +32,16 @@ export const entradasDoAno = (transacoes: Transaction[], ano: number) =>
     .filter(t => t.type === 'Entrada' && t.status === 'Pago' && t.category !== NAO_E_SERVICO && t.date.startsWith(`${ano}-`))
     .sort((a, b) => a.date.localeCompare(b.date));
 
-export type Origem = 'MEI' | 'CPF' | 'Falta marcar';
+export type Origem = 'MEI' | 'CPF';
 
-/** Antes da abertura só existe CPF. Depois, vale a marca da entrada. */
+/** Antes da abertura só existe CPF. Depois, tudo é do MEI, menos o que a pessoa tirar. */
 export const origem = (t: Transaction, abertura: string | null): Origem =>
-  !abertura || t.date.slice(0, 7) < abertura || t.natureza === 'SERVICO_PF' ? 'CPF'
-    : t.natureza === 'RECEITA_MEI' ? 'MEI' : 'Falta marcar';
+  !abertura || t.date.slice(0, 7) < abertura || t.natureza === 'SERVICO_PF' ? 'CPF' : 'MEI';
 
 export const porOrigem = (entradas: Transaction[], abertura: string | null) => {
-  const r: Record<Origem, number> = { MEI: 0, CPF: 0, 'Falta marcar': 0 };
+  const r: Record<Origem, number> = { MEI: 0, CPF: 0 };
   entradas.forEach(t => { r[origem(t, abertura)] += centavos(t.value); });
-  return { MEI: r.MEI / 100, CPF: r.CPF / 100, 'Falta marcar': r['Falta marcar'] / 100 };
+  return { MEI: r.MEI / 100, CPF: r.CPF / 100 };
 };
 
 export interface PagamentoDoCliente { tx: Transaction; servico: string }

@@ -24,6 +24,7 @@ const SettingsView = lazy(() => import('@/features/settings/SettingsView'));
 const BudgetBuilder = lazy(() => import('@/features/budgets/BudgetBuilder'));
 const CommandCenter = lazy(() => import('@/features/dashboard/CommandCenter'));
 const DeclaracaoView = lazy(() => import('@/features/declaracao/DeclaracaoView'));
+const AvisoDas = lazy(() => import('@/features/declaracao/AvisoDas'));
 const TaskModal = lazy(() => import('@/components/modals/TaskModal'));
 const QuickTaskModal = lazy(() => import('@/components/modals/QuickTaskModal'));
 const PaymentModal = lazy(() => import('@/components/modals/PaymentModal'));
@@ -1080,7 +1081,7 @@ const DashboardPage: React.FC = () => {
           />
         );
       case 'declaracao':
-        return <DeclaracaoView transactions={state.transactions} tasks={state.tasks} invoices={state.invoices} clients={state.clients} businessName={state.stats.businessName || state.stats.name} onUpdateTransaction={updateTransaction} />;
+        return <DeclaracaoView transactions={state.transactions} tasks={state.tasks} invoices={state.invoices} clients={state.clients} businessName={state.stats.businessName || state.stats.name} ownerName={state.stats.name} onUpdateTransaction={updateTransaction} onReload={() => fetchData(true)} />;
       case 'budgets':
         return <BudgetBuilder
           clients={state.clients}
@@ -1159,6 +1160,7 @@ const DashboardPage: React.FC = () => {
         )}
 
         <div className="flex-1 overflow-auto custom-scrollbar pb-24 lg:pb-6">
+          {!isPublicView && <AvisoDas transactions={state.transactions} aba={activeTab} onAbrir={() => handleNavigate('declaracao')} />}
           {renderContent()}
         </div>
 

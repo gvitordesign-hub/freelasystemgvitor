@@ -1,4 +1,5 @@
 
+import { CONFIG_PADRAO, type ConfigMei, type DasPago } from '@/lib/mei';
 import { supabase } from './supabase';
 import { getLocalDateString } from '../utils/dateUtils';
 import { Client, Task, Transaction, Album, Service, Budget, Invoice, Reminder, UserStats, AppState, Holiday, AccountPlan } from '../types';
@@ -392,16 +393,39 @@ export const db = {
 
     // Mês de abertura do MEI (AAAA-MM), ou null se ainda não abriu
     mei: {
-        async abertura(): Promise<string | null> {
+        async config(): Promise<ConfigMei> {
             const userId = await getUserId();
-            const { data, error } = await supabase.from('mei_config').select('data_abertura').eq('user_id', userId).maybeSingle();
+            const { data, error } = await supabase.from('mei_config').select('*').eq('user_id', userId).maybeSingle();
             if (error) throw error;
-            return data?.data_abertura?.slice(0, 7) ?? null;
+            if (!data) return CONFIG_PADRAO;
+            return {
+                cnpj: data.cnpj ?? '',
+                abertura: data.data_abertura?.slice(0, 7) ?? null,
+                dasValor: data.das_valor === null || data.das_valor === undefined ? null : Number(data.das_valor),
+            };
         },
-        async salvarAbertura(mes: string | null): Promise<void> {
+        async salvar(c: Partial<ConfigMei>): Promise<void> {
             const userId = await getUserId();
-            const { error } = await supabase.from('mei_config')
-                .upsert({ user_id: userId, data_abertura: mes ? `${mes}-01` : null }, { onConflict: 'user_id' });
+            const linha: Record<string, unknown> = { user_id: userId };
+            if (c.cnpj !== undefined) linha.cnpj = c.cnpj || null;
+            if (c.abertura !== undefined) linha.data_abertura = c.abertura ? `${c.abertura}-01` : null;
+            if (c.dasValor !== undefined) linha.das_valor = c.dasValor;
+            const { error } = await supabase.from('mei_config').upsert(linha, { onConflict: 'user_id' });
+            if (error) throw error;
+        },
+        // Guia sem lançamento (saída excluída no Fluxo) volta a contar como não paga
+        async dasPagos(): Promise<DasPago[]> {
+            const userId = await getUserId();
+            const { data, error } = await supabase.from('mei_das').select('competencia, valor, pago_em')
+                .eq('user_id', userId).not('pago_em', 'is', null).not('transaction_id', 'is', null);
+            if (error) throw error;
+            return data.map(d => ({ competencia: d.competencia.slice(0, 7), valor: Number(d.valor), pagoEm: d.pago_em }));
+        },
+        /** Marca a guia como paga e cria a saída no caixa. Repetir não duplica. */
+        async pagarDas(g: { competencia: string; vencimento: string; valor: number; pagoEm: string }): Promise<void> {
+            const { error } = await supabase.rpc('mei_pagar_das', {
+                p_competencia: `${g.competencia}-01`, p_vencimento: g.vencimento, p_valor: g.valor, p_pago_em: g.pagoEm
+            });
             if (error) throw error;
         }
     },
@@ -432,7 +456,7 @@ export const db = {
         async exportData(): Promise<Record<string, unknown>> {
             const userId = await getUserId();
             const tables = ['user_settings', 'account_plans', 'clients', 'services', 'tasks', 'invoices',
-                'transactions', 'budgets', 'reminders', 'holidays', 'albums', 'portfolio_assets', 'mei_config'];
+                'transactions', 'budgets', 'reminders', 'holidays', 'albums', 'portfolio_assets', 'mei_config', 'mei_das'];
             const result: Record<string, unknown> = { exported_at: new Date().toISOString(), user_id: userId };
             for (const table of tables) {
                 const { data, error } = await supabase.from(table).select('*').eq('user_id', userId);

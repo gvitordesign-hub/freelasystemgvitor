@@ -60,7 +60,7 @@ const RelatorioImpresso: React.FC<Props> = ({ titulo, entradas, despesas, transa
       {filtros && <p style={{ fontWeight: 700 }}>Relatório parcial. Filtros: {filtros}</p>}
       <p style={{ fontSize: '13pt', fontWeight: 700, margin: '4mm 0' }}>Total recebido: {brl(total)}</p>
       {despesas && <p style={{ marginBottom: '4mm' }}>Despesas: {brl(soma(despesas))} · Saldo: {brl(total - soma(despesas))}</p>}
-      {abertura && <p>Pelo MEI: {brl(partes.MEI)} · pelo CPF: {brl(partes.CPF)} · falta marcar: {brl(partes['Falta marcar'])}</p>}
+      {abertura && <p>Pelo MEI: {brl(partes.MEI)} · pelo CPF: {brl(partes.CPF)}</p>}
 
       {vendas && (
         <>

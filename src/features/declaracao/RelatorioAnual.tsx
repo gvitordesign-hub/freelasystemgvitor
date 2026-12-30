@@ -13,6 +13,8 @@ interface Props {
   invoices: Invoice[];
   clients: Client[];
   businessName?: string;
+  /** outro documento desta página está sendo impresso */
+  semImpressao?: boolean;
 }
 
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
@@ -21,7 +23,7 @@ const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', curren
 const campo = 'block mt-1 w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white outline-none cursor-pointer';
 const botao = 'inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border';
 
-const RelatorioAnual: React.FC<Props> = ({ ano, abertura, transactions, tasks, invoices, clients, businessName }) => {
+const RelatorioAnual: React.FC<Props> = ({ ano, abertura, transactions, tasks, invoices, clients, businessName, semImpressao }) => {
   const [mes, setMes] = useState('');
   const [cliente, setCliente] = useState('');
   const [tipo, setTipo] = useState('');
@@ -55,7 +57,7 @@ const RelatorioAnual: React.FC<Props> = ({ ano, abertura, transactions, tasks, i
   };
 
   return (
-    <section className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
+    <section id="decl-anual" className="scroll-mt-4 bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
       <div>
         <h2 className="text-sm font-bold text-white">Relatório anual de vendas</h2>
         <p className="text-xs text-slate-500">Para a declaração, deixe todos os filtros abertos: assim ele traz o ano inteiro.</p>
@@ -115,7 +117,7 @@ const RelatorioAnual: React.FC<Props> = ({ ano, abertura, transactions, tasks, i
           <input type="checkbox" checked={detalhar} onChange={e => setDetalhar(e.target.checked)} /> Detalhar cada serviço no PDF</label>
       </div>
 
-      {createPortal(
+      {!semImpressao && createPortal(
         <RelatorioImpresso titulo={`Relatório anual de vendas ${ano}`} entradas={r.entradas} vendas={r} filtros={filtros || undefined} detalhar={detalhar}
           transactions={transactions} tasks={tasks} invoices={invoices} clients={clients} businessName={businessName} abertura={abertura} />,
         document.body
