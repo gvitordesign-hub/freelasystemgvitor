@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { entradasDoAno, NAO_E_SERVICO, planilha, porCliente, porOrigem, relatorioDeVendas, resumo, situacao, tetoDoAno, usoDoTeto } from '@/lib/declaracao';
+import { entradasDoAno, marcasPorNota, NAO_E_SERVICO, planilha, porCliente, porNota, porOrigem, relatorioDeVendas, resumo, situacao, ritmoDoTeto, tetoDoAno, usoDoTeto } from '@/lib/declaracao';
 import { cnpjValido, cpfValido, formatarDocumento } from '@/lib/documento';
 import type { Client, Invoice, Task, Transaction } from '@/types';
 
@@ -8,6 +8,27 @@ const t = (value: number, date: string, extra: Partial<Transaction> = {}) =>
 const lista = [t(100, '2027-01-10'), t(200.1, '2027-04-05'), t(900, '2027-04-06', { category: NAO_E_SERVICO }),
   t(50, '2027-04-07', { status: 'Pendente' }), t(40, '2027-04-08', { type: 'Saída' }), t(10, '2026-12-01')];
 const tarefas = [{ value: 500, date: '2027-04-02', status: 'Concluído' }, { value: 70, date: '2027-04-03', status: 'Pendente' }] as unknown as Task[];
+
+it('média do teto de 2027: R$ 9.166,67 por mês, cheio ou proporcional', () => {
+  const r = ritmoDoTeto(2027, null, 30000, 110000, '2027-03-10');
+  expect([r.limite.toFixed(2), r.media, r.faltam, r.podePorMes.toFixed(2)]).toEqual(['9166.67', 10000, 9, '8888.89']);
+  expect(ritmoDoTeto(2027, '2027-07', 0, 55000.02, '2027-07-01').limite.toFixed(2)).toBe('9166.67');
+  expect(ritmoDoTeto(2027, null, 0, 110000, '2026-12-29')).toMatchObject({ media: 0, faltam: 12 });
+  expect(ritmoDoTeto(2026, null, 12000, 81000, '2027-01-05')).toMatchObject({ media: 1000, faltam: 0, podePorMes: 0 });
+});
+
+it('nota fiscal vale para a nota do cliente inteira, inclusive pagamento posterior', () => {
+  const e = (id: string, date: string, value: number, x: object = {}) => ({ id, date, value, description: 'Serviço: avulso', type: 'Entrada', status: 'Pago', category: 'x', ...x }) as any;
+  const tarefas = [{ id: 'a', title: 'Flyer', invoiceId: 'n1' }, { id: 'b', title: 'Story', invoiceId: 'n1' }] as any[];
+  const notas = [{ id: 'n1', title: 'FESTA', clientId: 'c' }, { id: 'n2', title: 'OUTRA', clientId: 'c' }] as any[];
+  const tx = marcasPorNota([e('1', '2027-03-02', 10.1, { taskId: 'a', com_nf: true }), e('2', '2027-03-02', 20.2, { taskId: 'b' }), e('3', '2027-03-09', 5, { invoiceId: 'n1' }),
+    e('4', '2027-04-01', 7, { invoiceId: 'n1' }), e('5', '2027-03-05', 8, { invoiceId: 'n2', natureza: 'SERVICO_PF' }), e('6', '2027-03-06', 9)], tarefas);
+  const r = porNota(tx.filter(t => t.date.startsWith('2027-03')), tx, tarefas, notas, [{ id: 'c', name: 'Ana' }] as any, '2027-01');
+  expect(r.map(n => [n.titulo, n.valor, n.comNota, n.cpf])).toEqual([['FESTA', 35.3, true, false], ['OUTRA', 8, false, true], ['avulso', 9, false, false]]);
+  expect(r[0].dias).toEqual([{ data: '2027-03-02', valor: 30.3 }, { data: '2027-03-09', valor: 5 }]);
+  expect(r[0].ids).toEqual(['1', '2', '3', '4']);
+  expect(tx.find(t => t.id === '4')!.com_nf).toBe(true);
+});
 
 describe('declaração', () => {
   it('soma só serviço pago e trabalho concluído do ano', () => {

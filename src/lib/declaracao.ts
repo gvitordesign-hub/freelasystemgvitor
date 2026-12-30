@@ -1,7 +1,7 @@
 // Serviços recebidos e concluídos por mês, e a comparação com o teto do MEI.
 import type { Client, Invoice, Task, Transaction } from '@/types';
 import { formatarDocumento } from '@/lib/documento';
-import { buildFinanceIndex, clientIdOfTx, isStandaloneForecast, pendingNoteRows } from '@/lib/finance';
+import { buildFinanceIndex, clientIdOfTx, invoiceIdOfTx, isStandaloneForecast, pendingNoteRows } from '@/lib/finance';
 
 /** Categoria que tira uma entrada da soma (ajuda da família, reembolso...). */
 export const NAO_E_SERVICO = 'Pessoal (não é serviço)';
@@ -84,6 +84,64 @@ export const porCliente = (entradas: Transaction[], transacoes: Transaction[], t
     .sort((a, b) => Number(!a.id) - Number(!b.id) || a.nome.localeCompare(b.nome, 'pt-BR'));
 };
 
+/**
+ * A nota do cliente inteira gera uma nota fiscal só. Por isso a marca feita em um recebimento vale
+ * para todos os da mesma nota, inclusive pagamentos que entrarem depois.
+ */
+export const marcasPorNota = (transacoes: Transaction[], tasks: Task[]): Transaction[] => {
+  const tarefas = new Map(tasks.map(t => [t.id, t]));
+  const nota = (t: Transaction) => t.type === 'Entrada' ? invoiceIdOfTx(t, tarefas) : undefined;
+  const fiscais = new Set<string>();
+  const cpf = new Set<string>();
+  transacoes.forEach(t => {
+    const id = nota(t);
+    if (id && t.com_nf) fiscais.add(id);
+    if (id && t.natureza === 'SERVICO_PF') cpf.add(id);
+  });
+  if (!fiscais.size && !cpf.size) return transacoes;
+  return transacoes.map(t => {
+    const id = nota(t);
+    if (!id || !(fiscais.has(id) || cpf.has(id))) return t;
+    return cpf.has(id) ? { ...t, natureza: 'SERVICO_PF' as const, com_nf: false } : { ...t, com_nf: true };
+  });
+};
+
+export interface NotaRecebida {
+  id: string;
+  titulo: string;
+  cliente: string;
+  valor: number;
+  /** o que entrou em cada dia, para achar no extrato */
+  dias: { data: string; valor: number }[];
+  comNota: boolean;
+  cpf: boolean;
+  /** todos os recebimentos da nota, de qualquer mês: a marca vale para todos */
+  ids: string[];
+}
+
+/** Recebimentos agrupados pela nota do cliente. Entrada sem nota fica em uma linha própria. */
+export const porNota = (entradas: Transaction[], transacoes: Transaction[], tasks: Task[], invoices: Invoice[], clients: Client[], abertura: string | null): NotaRecebida[] => {
+  const idx = buildFinanceIndex(tasks, invoices, transacoes);
+  const clientes = new Map(clients.map(c => [c.id, c]));
+  const notas = new Map<string, NotaRecebida>();
+  entradas.forEach(t => {
+    const nota = idx.invoiceById.get(invoiceIdOfTx(t, idx.taskById) ?? '');
+    const id = nota?.id ?? t.id;
+    if (!notas.has(id)) notas.set(id, {
+      id, valor: 0, dias: [], comNota: !!t.com_nf, cpf: origem(t, abertura) === 'CPF',
+      titulo: (nota?.title ?? t.description.replace(/^(Previsto|Serviço): /, '')).trim(),
+      cliente: nomeDoCliente(clientes.get(clientIdOfTx(t, idx) ?? '')),
+      ids: nota ? (idx.entradasByInvoice.get(nota.id) ?? []).filter(x => x.status === 'Pago').map(x => x.id) : [t.id]
+    });
+    const n = notas.get(id)!;
+    const dia = n.dias.find(d => d.data === t.date);
+    if (dia) dia.valor = (centavos(dia.valor) + centavos(t.value)) / 100;
+    else n.dias.push({ data: t.date, valor: Number(t.value) || 0 });
+    n.valor = (centavos(n.valor) + centavos(t.value)) / 100;
+  });
+  return [...notas.values()];
+};
+
 export const resumo = (transacoes: Transaction[], tasks: Task[], ano: number) => {
   const recebido = Array<number>(12).fill(0);
   const feito = Array<number>(12).fill(0);
@@ -111,6 +169,16 @@ export const usoDoTeto = (r: ReturnType<typeof resumo>, teto: number, abertura: 
   const soma = (k: 'recebido' | 'feito') => depois.reduce((s, m) => s + centavos(m[k]), 0) / 100;
   const usado = Math.max(soma('recebido'), soma('feito'));
   return { usado, anoTodo, separado: true, situacao: usado <= teto && anoTodo > teto ? 'confirmar' as const : situacao(usado, teto) };
+};
+
+/** Média por mês comparada com o limite médio. O teto é anual: um mês acima da média não é problema sozinho. */
+export const ritmoDoTeto = (ano: number, abertura: string | null, usado: number, teto: number, hoje: string) => {
+  const inicio = abertura?.startsWith(`${ano}-`) ? Number(abertura.slice(5, 7)) : 1;
+  const total = 13 - inicio;
+  const anoHoje = Number(hoje.slice(0, 4));
+  const passados = ano < anoHoje ? total : ano > anoHoje ? 0 : Math.min(total, Math.max(0, Number(hoje.slice(5, 7)) - inicio + 1));
+  const faltam = total - passados;
+  return { limite: teto / total, media: passados ? usado / passados : 0, faltam, podePorMes: faltam ? Math.max(0, teto - usado) / faltam : 0 };
 };
 
 export interface FiltroRelatorio {

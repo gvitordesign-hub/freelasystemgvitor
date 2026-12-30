@@ -391,6 +391,14 @@ export const db = {
         }
     },
 
+    // Marca de nota fiscal: vale para todos os recebimentos da mesma nota, de uma vez
+    async marcarRecebimentos(ids: string[], marca: { natureza: 'RECEITA_MEI' | 'SERVICO_PF'; com_nf: boolean }): Promise<void> {
+        const userId = await getUserId();
+        const { data, error } = await supabase.from('transactions').update(marca).in('id', ids).eq('user_id', userId).select('id');
+        if (error) throw error;
+        if (data.length !== ids.length) throw new Error('Nem todos os recebimentos foram encontrados. Recarregue a página.');
+    },
+
     // Mês de abertura do MEI (AAAA-MM), ou null se ainda não abriu
     mei: {
         async config(): Promise<ConfigMei> {
@@ -402,6 +410,7 @@ export const db = {
                 cnpj: data.cnpj ?? '',
                 abertura: data.data_abertura?.slice(0, 7) ?? null,
                 dasValor: data.das_valor === null || data.das_valor === undefined ? null : Number(data.das_valor),
+                conferidos: (data.avisos_vistos ?? []).filter((a: string) => a.startsWith('conferido:')).map((a: string) => a.slice(10)),
             };
         },
         async salvar(c: Partial<ConfigMei>): Promise<void> {
@@ -410,6 +419,7 @@ export const db = {
             if (c.cnpj !== undefined) linha.cnpj = c.cnpj || null;
             if (c.abertura !== undefined) linha.data_abertura = c.abertura ? `${c.abertura}-01` : null;
             if (c.dasValor !== undefined) linha.das_valor = c.dasValor;
+            if (c.conferidos !== undefined) linha.avisos_vistos = c.conferidos.map(m => `conferido:${m}`);
             const { error } = await supabase.from('mei_config').upsert(linha, { onConflict: 'user_id' });
             if (error) throw error;
         },

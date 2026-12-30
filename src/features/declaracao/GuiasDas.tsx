@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
-import { Bell, CalendarPlus } from 'lucide-react';
-import { agendaDas, PORTAIS, type GuiaDas } from '@/lib/mei';
+import { PORTAIS, type GuiaDas } from '@/lib/mei';
 import { getLocalDateString } from '@/utils/dateUtils';
 import { botaoClaro, botaoEscuro, brl, campo, dataBr, escreverValor, lerValor, Portal, Secao } from './ui';
 
@@ -23,7 +22,6 @@ const GuiasDas: React.FC<Props> = ({ ano, guias, urgentes, valorPadrao, ativo, e
   const [valor, setValor] = useState('');
   const [dia, setDia] = useState('');
   const [salvando, setSalvando] = useState(false);
-  const [permissao, setPermissao] = useState(() => 'Notification' in window ? Notification.permission : 'denied');
 
   const abrir = (g: GuiaDas) => { setAberta(g.competencia); setValor(escreverValor(valorPadrao)); setDia(getLocalDateString()); };
   const confirmar = async (g: GuiaDas) => {
@@ -33,15 +31,6 @@ const GuiasDas: React.FC<Props> = ({ ano, guias, urgentes, valorPadrao, ativo, e
     if (await onPagar(g, v, dia)) setAberta('');
     setSalvando(false);
   };
-  const baixar = () => {
-    const url = URL.createObjectURL(new Blob([agendaDas(guias)], { type: 'text/calendar;charset=utf-8' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `das-mei-${ano}.ics`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
   const linha = (g: GuiaDas) => (
         <li key={g.competencia} className="border-t border-slate-800 py-2">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -74,10 +63,7 @@ const GuiasDas: React.FC<Props> = ({ ano, guias, urgentes, valorPadrao, ativo, e
           {demais.length > 0 && <details><summary className="text-sm text-slate-200 cursor-pointer py-1">Outras guias de {ano} ({demais.length})</summary><ul>{demais.map(linha)}</ul></details>}
           <div className="flex flex-wrap gap-3">
             <Portal href={PORTAIS.das}>Gerar guia no site oficial</Portal>
-            <button type="button" className={botaoEscuro} onClick={baixar} disabled={guias.every(g => g.pago)}><CalendarPlus size={14} aria-hidden /> Lembretes no celular</button>
-            {permissao === 'default' && <button type="button" className={botaoEscuro} onClick={() => Notification.requestPermission().then(setPermissao)}><Bell size={14} aria-hidden /> Ativar notificações</button>}
           </div>
-          <p className="text-xs text-slate-500">"Lembretes no celular" baixa um arquivo: abra no celular para a agenda avisar 3 dias antes e no dia. As notificações só aparecem com o Briffy aberto.</p>
         </>
       )}
     </Secao>

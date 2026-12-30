@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { agendaDas, entradasDoMei, feriadosNacionais, guiasDas, guiasUrgentes, relatorioMensal, vencimentoDas } from '@/lib/mei';
+import { agendaLembretes, conferenciaPendente, entradasDoMei, feriadosNacionais, guiasDas, guiasUrgentes, relatorioMensal, vencimentoDas } from '@/lib/mei';
 import type { Transaction } from '@/types';
 
 const t = (value: number, date: string, extra: Partial<Transaction> = {}) =>
@@ -28,11 +28,21 @@ describe('MEI', () => {
     expect(u('2027-05', '2027-01-10')).toEqual(['2027-05 PENDENTE 162']);
   });
 
+  it('pede a conferência do último mês fechado, até ser marcada', () => {
+    const l = [t(10, '2026-12-05')];
+    const c = { abertura: null, conferidos: [] as string[] };
+    expect(conferenciaPendente(l, c, '2027-01-01')).toBe('2026-12');
+    expect(conferenciaPendente(l, { ...c, conferidos: ['2026-12'] }, '2027-01-31')).toBeNull();
+    expect(conferenciaPendente(l, c, '2027-02-01')).toBeNull(); // janeiro sem recebimentos e sem MEI
+    expect(conferenciaPendente(l, { ...c, abertura: '2027-01' }, '2027-02-01')).toBe('2027-01');
+  });
+
   it('guias começam na abertura e a agenda leva só as não pagas', () => {
     const g = guiasDas(2027, '2027-10', [{ competencia: '2027-10', valor: 90, pagoEm: '2027-11-10' }], '2027-12-21');
     expect(g.map(x => [x.competencia, x.situacao])).toEqual([['2027-10', 'PAGO'], ['2027-11', 'ATRASADO'], ['2027-12', 'PENDENTE']]);
-    const ics = agendaDas(g);
-    expect(ics.match(/BEGIN:VEVENT/g)).toHaveLength(2);
+    const ics = agendaLembretes(g, '2027-12-21');
+    expect(ics.match(/BEGIN:VEVENT/g)).toHaveLength(3);
+    expect(ics).toContain('DTSTART;VALUE=DATE:20280102');
     expect(ics.split('\r\n').every(l => new TextEncoder().encode(l).length <= 75)).toBe(true);
   });
 });

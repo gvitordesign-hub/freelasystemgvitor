@@ -7,7 +7,7 @@ import formulario from './formulario-oficial.svg';
 /** O formulário precisa estar carregado antes de abrir a impressão. */
 export const carregarFormulario = async () => { const i = new Image(); i.src = formulario; await i.decode(); };
 
-export interface LinhaRecebida { id: string; data: string; cliente: string; servico: string; valor: number; comNota: boolean }
+export interface LinhaRecebida { id: string; data: string; cliente: string; nota: string; valor: number; comNota: boolean }
 interface Props {
   ano: number;
   mes: string; // '01' a '12'
@@ -70,13 +70,13 @@ const FaturamentoImpresso: React.FC<Props> = ({ ano, mes, mei, cnpj, nome, negoc
 
       <h2>Recebimentos do mês ({linhas.length})</h2>
       <table className="lista">
-        <thead><tr><th className="q"><span style={{ border: 0 }} /></th><th style={{ width: '25mm' }}>Data</th><th>Cliente</th><th>Serviço</th>{mei && <th>Nota</th>}<th className="v">Valor</th></tr></thead>
+        <thead><tr><th className="q"><span style={{ border: 0 }} /></th><th style={{ width: '25mm' }}>Data</th><th>Cliente</th><th>Nota do cliente</th>{mei && <th>Nota fiscal</th>}<th className="v">Valor</th></tr></thead>
         <tbody>
-          {linhas.map(l => <tr key={l.id}><td className="q"><span /></td><td style={{ whiteSpace: 'nowrap' }}>{dataBr(l.data)}</td><td>{l.cliente}</td><td>{l.servico}</td>{mei && <td>{l.comNota ? 'Com' : 'Sem'}</td>}<td className="v">{brl(l.valor)}</td></tr>)}
+          {linhas.map(l => <tr key={l.id}><td className="q"><span /></td><td style={{ whiteSpace: 'nowrap' }}>{dataBr(l.data)}</td><td>{l.cliente}</td><td>{l.nota}</td>{mei && <td>{l.comNota ? 'Com' : 'Sem'}</td>}<td className="v">{brl(l.valor)}</td></tr>)}
           <tr className="total"><td /><td colSpan={mei ? 4 : 3}>Total do mês</td><td className="v">{brl(valores.total)}</td></tr>
         </tbody>
       </table>
-      <p style={{ color: '#555', marginTop: '1mm' }}>Marque o quadrado de cada valor encontrado no extrato da sua conta.</p>
+      <p style={{ color: '#555', marginTop: '1mm' }}>Cada linha é o que entrou de uma nota em um dia. Marque o quadrado do que encontrar no extrato; o banco pode mostrar o valor dividido em mais de um Pix.</p>
 
       <section className="print-avoid-break">
         <h2>Recebimentos de {ano}</h2>

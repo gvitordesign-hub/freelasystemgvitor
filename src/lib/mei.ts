@@ -15,8 +15,10 @@ export interface ConfigMei {
   cnpj: string;
   abertura: string | null; // AAAA-MM
   dasValor: number | null;
+  /** meses (AAAA-MM) já conferidos com o extrato do banco */
+  conferidos: string[];
 }
-export const CONFIG_PADRAO: ConfigMei = { cnpj: '', abertura: null, dasValor: null };
+export const CONFIG_PADRAO: ConfigMei = { cnpj: '', abertura: null, dasValor: null, conferidos: [] };
 export interface DasPago { competencia: string; valor: number; pagoEm: string }
 
 const cent = (v: number) => Math.round((Number(v) || 0) * 100);
@@ -83,8 +85,22 @@ export const guiasUrgentes = (abertura: string, pagos: DasPago[], hoje: string):
   return [...abertas.filter(g => g.situacao === 'ATRASADO'), ...(proxima ? [proxima] : [])];
 };
 
-/** Lembretes do DAS para a agenda do celular: avisa 3 dias antes e no dia. */
-export const agendaDas = (guias: GuiaDas[]): string => {
+/** Último mês fechado, se ainda falta conferir com o extrato. Sem recebimentos e sem MEI, não há o que conferir. */
+export const conferenciaPendente = (transacoes: Transaction[], c: Pick<ConfigMei, 'abertura' | 'conferidos'>, hoje: string): string | null => {
+  const [a, m] = hoje.split('-').map(Number);
+  const mes = m === 1 ? `${a - 1}-12` : `${a}-${pad(m - 1)}`;
+  if (c.conferidos.includes(mes)) return null;
+  const temMei = !!c.abertura && mes >= c.abertura;
+  return temMei || entradasDoAno(transacoes, Number(mes.slice(0, 4))).some(t => t.date.startsWith(mes)) ? mes : null;
+};
+
+/** Lembretes para a agenda do celular: conferência todo dia 2 e, com MEI, o DAS (3 dias antes e no dia). */
+export const agendaLembretes = (guias: GuiaDas[], hoje: string): string => {
+  const [a, m] = hoje.split('-').map(Number);
+  const inicio = new Date(Date.UTC(a, m, 2)).toISOString().slice(0, 10).replace(/-/g, '');
+  const conferir = ['BEGIN:VEVENT', 'UID:conferencia@briffy', `DTSTAMP:${inicio}T000000Z`, `DTSTART;VALUE=DATE:${inicio}`, 'RRULE:FREQ=MONTHLY;BYMONTHDAY=2',
+    'SUMMARY:Conferir o PDF do mês com o extrato do banco', 'DESCRIPTION:No Briffy: Declaração\, mês anterior\, Gerar PDF do mês. Depois marque Já conferi.',
+    'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Conferir o PDF do mês com o extrato', 'TRIGGER:PT9H', 'END:VALARM', 'END:VEVENT'];
   const linhas = guias.filter(g => g.situacao !== 'PAGO').flatMap(g => {
     const d = g.vencimento.replace(/-/g, '');
     const fim = new Date(Date.parse(g.vencimento) + 86400000).toISOString().slice(0, 10).replace(/-/g, '');
@@ -95,5 +111,5 @@ export const agendaDas = (guias: GuiaDas[]): string => {
   });
   // O formato pede linhas de até 75 bytes: o resto continua na linha seguinte, após um espaço
   const dobrar = (l: string) => (l.match(/.{1,60}/gu) ?? ['']).join('\r\n ');
-  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Briffy//DAS MEI//PT-BR', ...linhas, 'END:VCALENDAR'].map(dobrar).join('\r\n') + '\r\n';
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Briffy//Lembretes//PT-BR', ...conferir, ...linhas, 'END:VCALENDAR'].map(dobrar).join('\r\n') + '\r\n';
 };

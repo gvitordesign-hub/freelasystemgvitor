@@ -1,16 +1,17 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
-import { Printer } from 'lucide-react';
+import { Check, Printer } from 'lucide-react';
 import { db } from '@/lib/database';
 import { cnpjValido, formatarDocumento, limparDocumento } from '@/lib/documento';
-import { AVISO_LEGAL, CONFIG_PADRAO, entradasDoMei, guiasDas, guiasUrgentes, PORTAIS, relatorioMensal, type ConfigMei, type DasPago, type GuiaDas } from '@/lib/mei';
-import { NAO_E_SERVICO, origem, porCliente, porOrigem, entradasDoAno, relatorioDeVendas, resumo, tetoDoAno, usoDoTeto } from '@/lib/declaracao';
+import { AVISO_LEGAL, CONFIG_PADRAO, conferenciaPendente, entradasDoMei, guiasDas, guiasUrgentes, PORTAIS, relatorioMensal, type ConfigMei, type DasPago, type GuiaDas } from '@/lib/mei';
+import { marcasPorNota, NAO_E_SERVICO, porNota, porOrigem, entradasDoAno, relatorioDeVendas, resumo, ritmoDoTeto, tetoDoAno, usoDoTeto, type NotaRecebida } from '@/lib/declaracao';
 import type { Client, Invoice, Task, Transaction } from '@/types';
 import { getLocalDateString } from '@/utils/dateUtils';
 import FaturamentoImpresso, { carregarFormulario } from './FaturamentoImpresso';
 import GuiasDas from './GuiasDas';
+import Lembretes from './Lembretes';
 import RelatorioAnual from './RelatorioAnual';
-import { botaoClaro, brl, campo, dataBr, escreverValor, lerValor, MESES, Portal, Secao } from './ui';
+import { botaoClaro, botaoEscuro, brl, campo, dataBr, escreverValor, lerValor, MESES, Portal, Secao } from './ui';
 
 interface Props {
   transactions: Transaction[];
@@ -19,7 +20,8 @@ interface Props {
   clients: Client[];
   businessName?: string;
   ownerName?: string;
-  onUpdateTransaction: (id: string, patch: Partial<Transaction>) => Promise<void>;
+  /** marca todos os recebimentos de uma nota de uma vez */
+  onMarcar: (ids: string[], marca: { natureza: 'RECEITA_MEI' | 'SERVICO_PF'; com_nf: boolean }) => Promise<void>;
   /** recarrega os lançamentos depois de registrar uma guia */
   onReload: () => Promise<void> | void;
 }
@@ -34,7 +36,8 @@ const SITUACAO = {
 
 const somar = (l: Transaction[]) => l.reduce((s, t) => s + Math.round((Number(t.value) || 0) * 100), 0) / 100;
 
-const DeclaracaoView: React.FC<Props> = ({ transactions, tasks, invoices, clients, businessName, ownerName, onUpdateTransaction, onReload }) => {
+const DeclaracaoView: React.FC<Props> = ({ transactions: lancamentos, tasks, invoices, clients, businessName, ownerName, onMarcar, onReload }) => {
+  const transactions = useMemo(() => marcasPorNota(lancamentos, tasks), [lancamentos, tasks]);
   const hoje = getLocalDateString();
   const anoAtual = Number(hoje.slice(0, 4));
   const [ano, setAno] = useState(anoAtual);
@@ -81,12 +84,18 @@ const DeclaracaoView: React.FC<Props> = ({ transactions, tasks, invoices, client
   const contadas = abre && !mesComMei ? entradas : doMei;
   const valores = relatorioMensal(contadas, competencia);
   const doMes = entradas.filter(t => t.date.startsWith(competencia));
-  const detalhe = new Map(porCliente(doMes, transactions, tasks, invoices, clients).flatMap(g => g.pagamentos.map(p => [p.tx.id, { cliente: g.nome, servico: p.servico }] as const)));
+  const agrupar = (l: Transaction[]) => porNota(l, transactions, tasks, invoices, clients, abre);
+  const notasDoMes = agrupar(doMes);
   const aReceber = somar(relatorioDeVendas({ ano, mes }, transactions, tasks, invoices, clients).abertas);
 
   const teto = tetoDoAno(ano, abre);
   const uso = usoDoTeto(resumo(transactions, tasks, ano), teto ?? Infinity, abre);
   const [texto, cor, barra] = SITUACAO[uso.situacao];
+  const ritmo = ritmoDoTeto(ano, abre, uso.usado, teto ?? 0, hoje);
+
+  const bloqueado = conta === 'carregando' || conta === 'erroLer';
+  const conferido = config.conferidos.includes(competencia);
+  const aConferir = bloqueado ? null : conferenciaPendente(transactions, config, hoje);
 
   const temDas = ehMei && !!abertura;
   const guias = temDas ? guiasDas(ano, abertura, dasPagos ?? [], hoje) : [];
@@ -110,10 +119,9 @@ const DeclaracaoView: React.FC<Props> = ({ transactions, tasks, invoices, client
     if (!sim) { ultimoMes.current = abertura; if (abertura) salvarAbertura(''); }
     else if (ultimoMes.current) salvarAbertura(ultimoMes.current);
   };
-  const marcar = async (t: Transaction, v: string) => {
-    const comNota = v === 'nota';
-    setSalvando(t.id);
-    await onUpdateTransaction(t.id, { natureza: v === 'cpf' ? 'SERVICO_PF' : 'RECEITA_MEI', ...(comNota !== !!t.com_nf && { com_nf: comNota }) });
+  const marcar = async (n: NotaRecebida, v: string) => {
+    setSalvando(n.id);
+    await onMarcar(n.ids, { natureza: v === 'cpf' ? 'SERVICO_PF' : 'RECEITA_MEI', com_nf: v === 'nota' });
     setSalvando(null);
   };
   const pagarDas = async (g: GuiaDas, valor: number, pagoEm: string) => {
@@ -139,7 +147,6 @@ const DeclaracaoView: React.FC<Props> = ({ transactions, tasks, invoices, client
     window.addEventListener('afterprint', () => { document.title = antes; setImprimindo(false); }, { once: true });
     window.print();
   };
-  const bloqueado = conta === 'carregando' || conta === 'erroLer';
 
   return (
     <div className="p-4 sm:p-6 space-y-4 max-w-3xl mx-auto">
@@ -174,7 +181,14 @@ const DeclaracaoView: React.FC<Props> = ({ transactions, tasks, invoices, client
       {conta === 'erroLer' && <p role="alert" className="text-xs text-rose-400">Não foi possível ler seus dados de MEI. Recarregue a página; até lá, a conta abaixo considera que não há MEI.</p>}
       {conta === 'erroSalvar' && <p role="alert" className="text-xs text-rose-400">A última alteração não foi salva. Tente de novo.</p>}
 
-      <Secao id="mes" titulo={`Faturamento de ${nomeDoMes}`} ajuda="Serviços recebidos no mês. Confira com o extrato da sua conta.">
+      {aConferir && aConferir !== competencia && (
+        <div role="status" className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-800 bg-slate-900 p-3 sm:px-4">
+          <p className="flex-1 min-w-[12rem] text-sm text-amber-400">Falta conferir {MESES[Number(aConferir.slice(5)) - 1].toLowerCase()} de {aConferir.slice(0, 4)} com o extrato da sua conta.</p>
+          <button type="button" className={botaoEscuro} onClick={() => { setAno(Number(aConferir.slice(0, 4))); setMes(aConferir.slice(5)); }}>Abrir o mês</button>
+        </div>
+      )}
+
+      <Secao id="mes" titulo={`Faturamento de ${nomeDoMes}`} ajuda={`O que entrou no mês, por nota do cliente.${mesComMei ? ' Marque "Com nota" quando emitir a nota fiscal: vale para a nota inteira.' : ''}`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-2xl font-bold text-white tabular-nums">{brl(valores.total)}</p>
           <button type="button" className={botaoClaro} onClick={imprimir}><Printer size={14} aria-hidden /> Gerar PDF do mês</button>
@@ -182,18 +196,19 @@ const DeclaracaoView: React.FC<Props> = ({ transactions, tasks, invoices, client
         {erroPdf && <p role="alert" className="text-xs text-rose-400">O formulário não carregou. Verifique a internet e tente de novo.</p>}
         {!mesComMei && <p className="text-xs text-slate-500">O PDF usa o formulário oficial do MEI. Sem MEI aberto neste mês, ele serve só como controle seu.</p>}
         {mesComMei && <p className="text-xs text-slate-400 tabular-nums">Sem nota fiscal: {brl(valores.semNota)} · Com nota fiscal: {brl(valores.comNota)}</p>}
-        {doMes.length ? (
+        {notasDoMes.length ? (
           <ul>
-            {doMes.map(t => (
-              <li key={t.id} className="border-t border-slate-800 py-2 flex items-center gap-3">
+            {notasDoMes.map(n => (
+              <li key={n.id} className="border-t border-slate-800 py-2 flex items-center gap-3">
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm text-slate-200 truncate">{detalhe.get(t.id)?.servico || t.description}</p>
-                  <p className="text-xs text-slate-500 truncate tabular-nums">{dataBr(t.date)} · {detalhe.get(t.id)?.cliente}</p>
+                  <p className="text-sm text-slate-200 truncate">{n.titulo}</p>
+                  <p className="text-xs text-slate-500 truncate">{n.cliente}</p>
+                  <p className="text-xs text-slate-500 tabular-nums">{n.dias.length === 1 ? dataBr(n.dias[0].data) : n.dias.map(d => `${dataBr(d.data).slice(0, 5)}: ${brl(d.valor)}`).join(' · ')}</p>
                 </div>
-                <p className="text-sm text-slate-200 tabular-nums whitespace-nowrap">{brl(t.value)}</p>
+                <p className="text-sm text-slate-200 tabular-nums whitespace-nowrap">{brl(n.valor)}</p>
                 {mesComMei && (
-                  <select aria-label={`Nota fiscal: ${t.description}`} className={`${campo} max-w-[8rem]`} disabled={salvando === t.id}
-                    value={origem(t, abre) === 'CPF' ? 'cpf' : t.com_nf ? 'nota' : 'sem'} onChange={e => marcar(t, e.target.value)}>
+                  <select aria-label={`Nota fiscal de ${n.titulo}`} className={`${campo} max-w-[8rem]`} disabled={salvando === n.id}
+                    value={n.cpf ? 'cpf' : n.comNota ? 'nota' : 'sem'} onChange={e => marcar(n, e.target.value)}>
                     <option value="sem">Sem nota</option>
                     <option value="nota">Com nota</option>
                     <option value="cpf">No CPF</option>
@@ -204,6 +219,14 @@ const DeclaracaoView: React.FC<Props> = ({ transactions, tasks, invoices, client
           </ul>
         ) : <p className="text-sm text-slate-400">Nada recebido neste mês.</p>}
         {aReceber > 0 && <p className="text-xs text-amber-400">{brl(aReceber)} em serviços feitos neste mês ainda não foram recebidos e não entram na soma.</p>}
+        {competencia < hoje.slice(0, 7) && (
+          <div className="flex flex-wrap items-center gap-3 border-t border-slate-800 pt-3">
+            <p className={`flex-1 min-w-[12rem] text-sm ${conferido ? 'text-emerald-400' : 'text-slate-300'}`}>{conferido ? 'Mês conferido com o extrato.' : 'Gere o PDF, compare com o extrato e marque aqui.'}</p>
+            <button type="button" className={botaoEscuro} disabled={bloqueado}
+              onClick={() => salvar({ conferidos: conferido ? config.conferidos.filter(m => m !== competencia) : [...config.conferidos, competencia] })}>
+              {conferido ? 'Desfazer' : <><Check size={14} aria-hidden /> Já conferi</>}</button>
+          </div>
+        )}
         <p className="text-xs text-slate-500">Recebeu e não está aqui? Lance no Fluxo de Caixa. Não é serviço? Edite no Fluxo e use a categoria "{NAO_E_SERVICO}".</p>
       </Secao>
 
@@ -216,6 +239,11 @@ const DeclaracaoView: React.FC<Props> = ({ transactions, tasks, invoices, client
             </div>
             <p className={`text-sm font-semibold ${semMei ? 'text-slate-200' : cor}`}>{semMei ? `Simulação: usaria ${Math.round(uso.usado / teto * 100)}% do teto do MEI` : texto}</p>
             <p className="text-xs text-slate-500">Teto de {ano}: {brl(teto)}{uso.separado && ', proporcional ao mês de abertura'}. Restam {brl(Math.max(0, teto - uso.usado))}, contando {brl(uso.usado)}: o maior entre o recebido e os serviços feitos{uso.separado && ' desde a abertura'}.</p>
+            <dl className="grid grid-cols-2 gap-2 text-xs text-slate-400">
+              <div><dt>Limite médio por mês</dt><dd className="text-sm font-semibold text-slate-200 tabular-nums">{brl(ritmo.limite)}</dd></div>
+              <div><dt>Sua média por mês</dt><dd className={`text-sm font-semibold tabular-nums ${ritmo.media > ritmo.limite ? 'text-amber-400' : 'text-slate-200'}`}>{brl(ritmo.media)}</dd></div>
+            </dl>
+            <p className="text-xs text-slate-500">O teto vale para o ano: um mês pode passar da média.{ritmo.faltam > 0 && ` ${ritmo.faltam === 1 ? 'No último mês' : `Nos ${ritmo.faltam} meses que faltam`}, você pode faturar até ${brl(ritmo.podePorMes)} por mês.`}</p>
             {uso.separado && uso.anoTodo > uso.usado && <p className="text-xs text-amber-400">Antes de abrir o MEI você também teve renda no CPF. Pergunte ao contador se ela conta no teto deste ano.</p>}
           </div>
         )}
@@ -224,7 +252,7 @@ const DeclaracaoView: React.FC<Props> = ({ transactions, tasks, invoices, client
             <li key={m.mes}>
               <button type="button" onClick={() => setMes(m.mes)} aria-pressed={m.mes === mes}
                 className={`w-full text-left rounded-xl border px-3 py-2 cursor-pointer ${m.mes === mes ? 'border-slate-400 bg-slate-800' : 'border-slate-800 hover:bg-slate-800'}`}>
-                <span className="block text-xs text-slate-400">{MESES[i]}</span>
+                <span className="flex items-center gap-1 text-xs text-slate-400">{MESES[i]}{config.conferidos.includes(`${ano}-${m.mes}`) && <Check size={12} role="img" aria-label="conferido" className="text-emerald-400" />}</span>
                 <span className="block text-sm font-semibold text-slate-200 tabular-nums">{brl(m.total)}</span>
               </button>
             </li>
@@ -235,6 +263,7 @@ const DeclaracaoView: React.FC<Props> = ({ transactions, tasks, invoices, client
       </Secao>
 
       <GuiasDas ano={ano} guias={guias} urgentes={urgentes} valorPadrao={config.dasValor} ativo={temDas} erro={dasPagos === null} onPagar={pagarDas} />
+      <Lembretes abertura={temDas ? abertura : null} pagos={dasPagos ?? []} hoje={hoje} />
       {erroDas && <p role="alert" className="text-xs text-rose-400">{erroDas}</p>}
 
       <details className="space-y-4">
@@ -265,7 +294,7 @@ const DeclaracaoView: React.FC<Props> = ({ transactions, tasks, invoices, client
 
       {imprimindo && createPortal(
         <FaturamentoImpresso ano={ano} mes={mes} mei={mesComMei} cnpj={config.cnpj} nome={ownerName} negocio={businessName} valores={valores}
-          linhas={contadas.filter(t => t.date.startsWith(competencia)).map(t => ({ id: t.id, data: t.date, cliente: detalhe.get(t.id)?.cliente ?? '', servico: detalhe.get(t.id)?.servico || t.description, valor: t.value, comNota: !!t.com_nf }))}
+          linhas={agrupar(contadas.filter(t => t.date.startsWith(competencia))).flatMap(n => n.dias.map(d => ({ id: n.id + d.data, data: d.data, cliente: n.cliente, nota: n.titulo, valor: d.valor, comNota: n.comNota }))).sort((a, b) => a.data.localeCompare(b.data))}
           meses={meses} totalAno={totalAno} foraDoMei={semMei ? 0 : porOrigem(entradas, abre).CPF} teto={teto} />, document.body)}
     </div>
   );

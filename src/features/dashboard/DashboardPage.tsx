@@ -619,6 +619,18 @@ const DashboardPage: React.FC = () => {
     }
   }, [toast, fetchData]);
 
+  const markReceipts = useCallback(async (ids: string[], marca: Parameters<typeof db.marcarRecebimentos>[1]) => {
+    try {
+      await db.marcarRecebimentos(ids, marca);
+      setState(prev => ({ ...prev, transactions: prev.transactions.map(t => ids.includes(t.id) ? { ...t, ...marca } : t) }));
+      toast.success('Nota atualizada.');
+    } catch (e) {
+      console.error('Error marking receipts:', e);
+      toast.error(errorMessage(e, 'Não foi possível atualizar a nota.'));
+      fetchData(true);
+    }
+  }, [toast, fetchData]);
+
   const deleteTransaction = useCallback(async (id: string) => {
     try {
       await db.transactions.delete(id);
@@ -1081,7 +1093,7 @@ const DashboardPage: React.FC = () => {
           />
         );
       case 'declaracao':
-        return <DeclaracaoView transactions={state.transactions} tasks={state.tasks} invoices={state.invoices} clients={state.clients} businessName={state.stats.businessName || state.stats.name} ownerName={state.stats.name} onUpdateTransaction={updateTransaction} onReload={() => fetchData(true)} />;
+        return <DeclaracaoView transactions={state.transactions} tasks={state.tasks} invoices={state.invoices} clients={state.clients} businessName={state.stats.businessName || state.stats.name} ownerName={state.stats.name} onMarcar={markReceipts} onReload={() => fetchData(true)} />;
       case 'budgets':
         return <BudgetBuilder
           clients={state.clients}
